@@ -1017,7 +1017,7 @@ export const UserGuide: React.FC<UserGuideProps> = ({
                     <tbody className="divide-y divide-slate-800/80 text-slate-300">
                       {[
                         ['$22, $44-$47', 'Read & cached at boot (grblHAL); never auto-modified'],
-                        ['$H / $HXY', 'HOME XY: $H on grblHAL, $HXY on FluidNC ($44=3)'],
+                        ['$H / $HXY', 'HOME XY: $H on grblHAL ($44=3), $HXY on FluidNC'],
                         ['$HX / $HY / $HZ', 'Run individual X, Y, or Z homing cycle'],
                         ['$X', 'Unlock Alarm state without re-homing'],
                         ['$J=G91 X10 F1200', 'Jog relative distance (0x85 cancels)'],
