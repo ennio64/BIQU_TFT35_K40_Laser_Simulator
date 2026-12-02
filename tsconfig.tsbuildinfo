@@ -1,0 +1,1 @@
+{"root":["./src/App.tsx","./src/main.tsx","./src/components/ControllerBench.tsx","./src/components/TftScreen.tsx","./src/components/UserGuide.tsx","./src/firmware/assets.ts","./src/firmware/bitmapFont.ts","./src/firmware/grblEngine.ts","./src/firmware/materialTestGenerator.ts","./src/firmware/sdCardStore.ts","./src/firmware/types.ts"],"version":"5.9.3"}

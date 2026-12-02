@@ -1,0 +1,5 @@
+{
+  "name": "BIQU TFT35 K40 Laser Controller",
+  "description": "Interactive web simulator of the BIGTREETECH TFT35 V1.2 K40 Laser FluidNC/GRBL touchscreen firmware with virtual controller bench and original BMP assets.",
+  "requestFramePermissions": []
+}
