@@ -207,6 +207,7 @@ export const TftScreen: React.FC<TftScreenProps> = ({
   // Exit button yellow highlight timer
   const [exitYellow, setExitYellow] = useState<boolean>(false);
   const [calibStep, setCalibStep] = useState<number>(0);
+  const [focusResetConfirm, setFocusResetConfirm] = useState<'none' | 'confirm' | 'done'>('none');
   const [tickNow, setTickNow] = useState<number>(() => Date.now());
 
   const currentScreen = screenStack[screenStack.length - 1] ?? 'main';
@@ -229,17 +230,21 @@ export const TftScreen: React.FC<TftScreenProps> = ({
       setMatModal({ kind: 'none' });
       setJobStage('browser');
       setCalibStep(0);
+      setFocusResetConfirm('none');
     }
   }, [navigationSignal]);
 
   useEffect(() => {
+    if (currentScreen !== 'advancedSetup' && focusResetConfirm !== 'none') {
+      setFocusResetConfirm('none');
+    }
     if (currentScreen === 'thickness') {
       setWorkingThickness(focusData.materialThicknessMm);
     }
     if (currentScreen === 'job' && jobStage === 'browser') {
       setJobPageOffset(0);
     }
-  }, [currentScreen, focusData.materialThicknessMm, jobStage]);
+  }, [currentScreen, focusData.materialThicknessMm, jobStage, focusResetConfirm]);
 
   // Keep Material Test monitor synced with job completion/abort
   useEffect(() => {
@@ -1882,7 +1887,10 @@ export const TftScreen: React.FC<TftScreenProps> = ({
     }
 
     // SETTINGS & SUB-SCREENS
-    drawBaseChrome(false);
+    drawBaseChrome(true);
+    const drawSettingsBackBtn = () => {
+      drawBmp(ctx, exitYellow ? '09_B_Back_Yellow.bmp' : '09_B_Back.bmp', 344, 248, 130, 38);
+    };
     const drawMenuTile = (idx: number, title: string, value?: string, active = false) => {
       const col = idx % 2;
       const row = Math.floor(idx / 2);
@@ -1892,7 +1900,21 @@ export const TftScreen: React.FC<TftScreenProps> = ({
       ctx.strokeStyle = active ? '#00E5FF' : '#1F4B6E';
       ctx.fillRect(x, y, 220, 38);
       ctx.strokeRect(x, y, 220, 38);
-      drawFirmwareText(ctx, x + 10, y + 11, value ? `${title}: ${value}` : title, '#FFFFFF', 14);
+      const raw = value ? `${title}: ${value}` : title;
+      drawFirmwareText(ctx, x + 8, y + 11, raw.slice(0, 17), '#FFFFFF', 14);
+    };
+    const getReportLines = (raw: string, maxChars = 31, maxRows = 4): string[] => {
+      const cleaned = raw.trim();
+      if (!cleaned) return ['NO SERIAL REPORT'];
+      const out: string[] = [];
+      for (const line of cleaned.split(/\r?\n/)) {
+        if (!line) continue;
+        for (let i = 0; i < line.length && out.length < maxRows; i += maxChars) {
+          out.push(line.slice(i, i + maxChars));
+        }
+        if (out.length >= maxRows) break;
+      }
+      return out.length > 0 ? out : ['NO SERIAL REPORT'];
     };
 
     if (currentScreen === 'settings') {
@@ -1900,64 +1922,104 @@ export const TftScreen: React.FC<TftScreenProps> = ({
       drawMenuTile(0, 'COMMUNICATION');
       drawMenuTile(1, 'SCREEN INFO');
       drawMenuTile(2, 'TOUCH CALIBRATION');
-      drawMenuTile(3, 'MEMORY / FLASH INFO');
+      drawMenuTile(3, 'MEMORY/FLASH INFO');
       drawMenuTile(4, 'ADVANCED SETUP');
-      drawMenuTile(5, 'MATERIAL DEFAULTS');
       drawExitBtn(359, 226);
     } else if (currentScreen === 'communication') {
       drawFirmwareText(ctx, 16, 52, 'COMMUNICATION (UART / FLUIDNC)', '#00E5FF', 16);
-      drawFirmwareText(ctx, 16, 90, `Baud Rate: 115200 bps (Virtual UART Bridge)`, '#FFFFFF', 15);
-      drawFirmwareText(ctx, 16, 118, `Link State: ${snapshot.connected ? 'CONNECTED' : 'DISCONNECTED'}`, snapshot.connected ? '#4ADE80' : '#F87171', 15);
-      drawFirmwareText(ctx, 16, 146, `Last Report: ${snapshot.lastStatusReport.slice(0, 38)}`, '#94A3B8', 13);
-      ctx.fillStyle = '#0F3D5E';
-      ctx.fillRect(16, 188, 210, 40);
-      drawFirmwareText(ctx, 32, 200, 'PING CONTROLLER (?)', '#FFFFFF', 14);
-      drawExitBtn(359, 226);
+      drawFirmwareText(ctx, 16, 86, 'Baud Rate: 115200 bps (8N1)', '#FFFFFF', 15);
+      drawFirmwareText(ctx, 16, 114, `Link State: ${snapshot.connected ? 'CONNECTED' : 'DISCONNECTED'}`, snapshot.connected ? '#4ADE80' : '#F87171', 15);
+      const lines = getReportLines(snapshot.lastStatusReport, 31, 4);
+      lines.forEach((ln, idx) => {
+        drawFirmwareText(ctx, 16, 142 + idx * 22, ln, '#94A3B8', 13);
+      });
+      drawSettingsBackBtn();
     } else if (currentScreen === 'info') {
       drawFirmwareText(ctx, 16, 52, 'FIRMWARE & MACHINE INFO', '#00E5FF', 17);
-      drawFirmwareText(ctx, 16, 92, 'Board: BIGTREETECH TFT35 V1.2 (STM32F103)', '#FFFFFF', 14);
-      drawFirmwareText(ctx, 16, 118, 'Controller: K40 Laser / FluidNC GRBL 3.x', '#FFFFFF', 14);
-      drawFirmwareText(ctx, 16, 144, 'Display: 480x320 RGB565 (Web Canvas Emulator)', '#CBD5E1', 14);
-      drawFirmwareText(ctx, 16, 170, `Bed Travel: X=${snapshot.axisSettings.maxTravelX} Y=${snapshot.axisSettings.maxTravelY} Z=${snapshot.axisSettings.maxTravelZ} mm`, '#CBD5E1', 14);
-      drawFirmwareText(ctx, 16, 196, `Laser Max S: ${snapshot.axisSettings.laserMaxS} ($32=${snapshot.axisSettings.laserMode ? 1 : 0})`, '#CBD5E1', 14);
-      drawFirmwareText(ctx, 16, 224, 'Credits: ENNIO SESANA 2026', '#00E5FF', 14);
-      drawExitBtn(359, 226);
+      drawFirmwareText(ctx, 16, 82, 'Board: BTT TFT35 V1.2 (STM32F103)', '#FFFFFF', 14);
+      drawFirmwareText(ctx, 16, 106, 'FW: K40 Simulator (Web Canvas)', '#CBD5E1', 14);
+      drawFirmwareText(ctx, 16, 130, `Bed: X=${Math.round(snapshot.axisSettings.maxTravelX)} Y=${Math.round(snapshot.axisSettings.maxTravelY)} Z=${Math.round(snapshot.axisSettings.maxTravelZ)} mm`, '#CBD5E1', 14);
+      drawFirmwareText(ctx, 16, 154, `Feed: X=${Math.round(snapshot.axisSettings.maxFeedX)} Y=${Math.round(snapshot.axisSettings.maxFeedY)} Z=${Math.round(snapshot.axisSettings.maxFeedZ)} mm/min`, '#CBD5E1', 14);
+      drawFirmwareText(ctx, 16, 178, `Laser Max S:${Math.round(snapshot.axisSettings.laserMaxS)} ($32=${snapshot.axisSettings.laserMode ? 1 : 0})`, '#CBD5E1', 14);
+      drawFirmwareText(ctx, 16, 202, 'Controller FW: FluidNC v4.1.1.', '#CBD5E1', 14);
+      drawFirmwareText(ctx, 16, 230, 'Credits: ENNIO SESANA 2026', '#00E5FF', 14);
+      drawSettingsBackBtn();
     } else if (currentScreen === 'memoryInfo') {
-      drawFirmwareText(ctx, 16, 52, 'W25Q64 FLASH & STORAGE INFO', '#00E5FF', 17);
-      drawFirmwareText(ctx, 16, 92, 'BMP Asset Pack: 177 / 177 Original Bitmaps', '#4ADE80', 14);
-      drawFirmwareText(ctx, 16, 118, `Lens 1 Zero: ${focusData.profile[0].calibrated ? focusData.profile[0].zeroFocusMm.toFixed(2) + ' mm' : 'UNCALIBRATED'}`, '#FFFFFF', 14);
-      drawFirmwareText(ctx, 16, 144, `Lens 2 Zero: ${focusData.profile[1].calibrated ? focusData.profile[1].zeroFocusMm.toFixed(2) + ' mm' : 'UNCALIBRATED'}`, '#FFFFFF', 14);
-      drawFirmwareText(ctx, 16, 170, `Lens 3 Zero: ${focusData.profile[2].calibrated ? focusData.profile[2].zeroFocusMm.toFixed(2) + ' mm' : 'UNCALIBRATED'}`, '#FFFFFF', 14);
-      drawFirmwareText(ctx, 16, 196, `Material Thickness: ${focusData.thicknessValid ? focusData.materialThicknessMm.toFixed(2) + ' mm' : 'UNSET'}`, '#FFFFFF', 14);
-      drawExitBtn(359, 226);
+      drawFirmwareText(ctx, 16, 52, 'W25Q FLASH & STORAGE INFO', '#00E5FF', 17);
+      drawFirmwareText(ctx, 16, 82, 'STM32: 148/232 KB (Free 84)', '#FFFFFF', 14);
+      ctx.strokeStyle = '#1F4B6E';
+      ctx.strokeRect(16, 108, 324, 14);
+      ctx.fillStyle = '#EF4444';
+      ctx.fillRect(17, 109, Math.round(322 * 0.64), 12);
+      drawFirmwareText(ctx, 350, 107, '64%', '#FFFFFF', 14);
+
+      drawFirmwareText(ctx, 16, 132, 'SPI EF4017: 6420/8192 KB Free 1772', '#4ADE80', 14);
+      ctx.strokeStyle = '#1F4B6E';
+      ctx.strokeRect(16, 158, 324, 14);
+      ctx.fillStyle = '#3B82F6';
+      ctx.fillRect(17, 159, Math.round(322 * 0.78), 12);
+      drawFirmwareText(ctx, 350, 157, '78%', '#FFFFFF', 14);
+      drawSettingsBackBtn();
     } else if (currentScreen === 'advancedSetup') {
-      drawFirmwareText(ctx, 16, 52, 'ADVANCED SETUP', '#00E5FF', 18);
-      drawMenuTile(0, 'JOG DIRECTIONS');
-      drawMenuTile(1, 'XYZ DIAGNOSTICS');
-      drawMenuTile(2, 'DEBUG TOOLS');
-      drawMenuTile(3, 'QUERY $$ SETTINGS');
-      drawExitBtn(359, 226);
+      if (focusResetConfirm === 'confirm') {
+        ctx.fillStyle = LCD_BG_HEX;
+        ctx.fillRect(0, 0, LCD_WIDTH, LCD_HEIGHT);
+        drawFirmwareText(ctx, 52, 75, 'RESET FOCUS DATA?', '#00E5FF', 18);
+        drawFirmwareText(ctx, 52, 112, 'Clears all lens calibration', '#FFFFFF', 15);
+        drawFirmwareText(ctx, 52, 136, 'and saved material thickness.', '#FFFFFF', 15);
+        ctx.fillStyle = '#0B1D2C';
+        ctx.strokeStyle = '#1F4B6E';
+        ctx.fillRect(45, 190, 175, 60);
+        ctx.strokeRect(45, 190, 175, 60);
+        drawFirmwareText(ctx, 90, 212, 'CONFIRM', '#F87171', 16);
+        ctx.fillStyle = '#0B1D2C';
+        ctx.fillRect(260, 190, 175, 60);
+        ctx.strokeRect(260, 190, 175, 60);
+        drawFirmwareText(ctx, 312, 212, 'CANCEL', '#FFFFFF', 16);
+      } else if (focusResetConfirm === 'done') {
+        ctx.fillStyle = LCD_BG_HEX;
+        ctx.fillRect(0, 0, LCD_WIDTH, LCD_HEIGHT);
+        drawFirmwareText(ctx, 75, 115, 'FOCUS DATA RESET', '#4ADE80', 18);
+        drawFirmwareText(ctx, 75, 155, 'Tap to return', '#FFFFFF', 15);
+      } else {
+        drawFirmwareText(ctx, 16, 52, 'ADVANCED SETUP', '#00E5FF', 18);
+        drawMenuTile(0, 'JOG DIRECTIONS');
+        drawMenuTile(1, 'XYZ DIAGNOSTICS');
+        drawMenuTile(2, 'FORCE HOMING', firmwareSettings.forceHomingDebugEnabled ? 'ON' : 'OFF', firmwareSettings.forceHomingDebugEnabled);
+        drawMenuTile(3, 'RESET FOCUS DATA');
+        drawMenuTile(4, 'SAVE GCODE', firmwareSettings.sdTestMatJobEnabled ? 'ON' : 'OFF', firmwareSettings.sdTestMatJobEnabled);
+        drawMenuTile(5, 'SAVE LOG', firmwareSettings.sdSerialLogEnabled ? 'ON' : 'OFF', firmwareSettings.sdSerialLogEnabled);
+        drawSettingsBackBtn();
+      }
     } else if (currentScreen === 'jogDirections') {
       drawFirmwareText(ctx, 16, 52, 'JOG DIRECTIONS', '#00E5FF', 18);
-      drawMenuTile(0, 'X+ DIR', firmwareSettings.jogXPositive ? 'NORMAL (+)' : 'INVERT (-)', firmwareSettings.jogXPositive);
-      drawMenuTile(1, 'Y+ DIR', firmwareSettings.jogYPositive ? 'NORMAL (+)' : 'INVERT (-)', firmwareSettings.jogYPositive);
-      drawMenuTile(2, 'Z+ DIR', firmwareSettings.jogZPositive ? 'NORMAL (+)' : 'INVERT (-)', firmwareSettings.jogZPositive);
-      drawExitBtn(359, 226);
+      drawMenuTile(0, 'X+ DIR', firmwareSettings.jogXPositive ? 'NORMAL' : 'INVERT', firmwareSettings.jogXPositive);
+      drawMenuTile(1, 'Y+ DIR', firmwareSettings.jogYPositive ? 'NORMAL' : 'INVERT', firmwareSettings.jogYPositive);
+      drawMenuTile(2, 'Z+ DIR', firmwareSettings.jogZPositive ? 'NORMAL' : 'INVERT', firmwareSettings.jogZPositive);
+      drawFirmwareText(ctx, 16, 184, `X: 0 TO ${firmwareSettings.jogXPositive ? '+' : '-'}${snapshot.axisSettings.maxTravelX.toFixed(2)}`, '#CBD5E1', 14);
+      drawFirmwareText(ctx, 16, 210, `Y: 0 TO ${firmwareSettings.jogYPositive ? '+' : '-'}${snapshot.axisSettings.maxTravelY.toFixed(2)}`, '#CBD5E1', 14);
+      drawFirmwareText(ctx, 16, 236, `Z: 0 TO ${firmwareSettings.jogZPositive ? '+' : '-'}${snapshot.axisSettings.maxTravelZ.toFixed(2)}`, '#CBD5E1', 14);
+      drawSettingsBackBtn();
     } else if (currentScreen === 'xyzDiagnostics') {
-      drawFirmwareText(ctx, 16, 52, 'XYZ TELEMETRY DIAGNOSTICS', '#00E5FF', 17);
-      drawFirmwareText(ctx, 16, 88, `MPos: X=${snapshot.mpos.x.toFixed(3)} Y=${snapshot.mpos.y.toFixed(3)} Z=${snapshot.mpos.z.toFixed(3)}`, '#FFFFFF', 14);
-      drawFirmwareText(ctx, 16, 114, `WPos: X=${snapshot.wpos.x.toFixed(3)} Y=${snapshot.wpos.y.toFixed(3)} Z=${snapshot.wpos.z.toFixed(3)}`, '#FFFFFF', 14);
-      drawFirmwareText(ctx, 16, 140, `Homed: X=${snapshot.homed.x ? 'YES' : 'NO'}  Y=${snapshot.homed.y ? 'YES' : 'NO'}  Z=${snapshot.homed.z ? 'YES' : 'NO'}`, '#A3F7BF', 14);
-      drawFirmwareText(ctx, 16, 166, `Coolant: AIR=${snapshot.coolant.air ? 'ON' : 'OFF'}  EXHAUST=${snapshot.coolant.exhaust ? 'ON' : 'OFF'}  LIGHT=${snapshot.cabinLight ? 'ON' : 'OFF'}`, '#CBD5E1', 14);
-      drawFirmwareText(ctx, 16, 194, `Report Age: ${snapshot.snapshotAgeMs} ms`, '#94A3B8', 13);
-      drawExitBtn(359, 226);
-    } else if (currentScreen === 'debugTools') {
-      drawFirmwareText(ctx, 16, 52, 'DEBUG TOOLS', '#00E5FF', 18);
-      drawMenuTile(0, 'FORCE HOMING', firmwareSettings.forceHomingDebugEnabled ? 'ON' : 'OFF', firmwareSettings.forceHomingDebugEnabled);
-      drawMenuTile(1, 'SAVE TESTMAT NC', firmwareSettings.sdTestMatJobEnabled ? 'ON' : 'OFF', firmwareSettings.sdTestMatJobEnabled);
-      drawMenuTile(2, 'RESET FOCUS DATA');
-      drawMenuTile(3, 'RESET SD FILES');
-      drawExitBtn(359, 226);
+      drawFirmwareText(ctx, 16, 50, 'XYZ TELEMETRY DIAGNOSTICS', '#00E5FF', 17);
+      const lines = getReportLines(snapshot.lastStatusReport, 31, 3);
+      lines.forEach((ln, idx) => {
+        drawFirmwareText(ctx, 16, 76 + idx * 24, ln, '#94A3B8', 13);
+      });
+      drawFirmwareText(ctx, 16, 150, 'State:', '#FFFFFF', 14);
+      drawFirmwareText(ctx, 90, 150, snapshot.connected ? snapshot.state : 'N/A', '#FFFFFF', 14);
+      drawFirmwareText(ctx, 250, 150, snapshot.connected ? 'OK:YES' : 'OK:NO', snapshot.connected ? '#4ADE80' : '#F87171', 14);
+      drawFirmwareText(ctx, 16, 176, 'X:', '#FFFFFF', 14);
+      drawFirmwareText(ctx, 40, 176, snapshot.connected ? snapshot.mpos.x.toFixed(3) : 'N/A', snapshot.connected ? '#FFFFFF' : '#F87171', 14);
+      drawFirmwareText(ctx, 166, 176, 'Y:', '#FFFFFF', 14);
+      drawFirmwareText(ctx, 190, 176, snapshot.connected ? snapshot.mpos.y.toFixed(3) : 'N/A', snapshot.connected ? '#FFFFFF' : '#F87171', 14);
+      drawFirmwareText(ctx, 316, 176, 'Z:', '#FFFFFF', 14);
+      drawFirmwareText(ctx, 340, 176, snapshot.connected ? snapshot.mpos.z.toFixed(3) : 'N/A', snapshot.connected ? '#FFFFFF' : '#F87171', 14);
+      const yn = snapshot.connected ? 'Y' : 'N';
+      drawFirmwareText(ctx, 16, 202, `Valid:${yn} Fresh:${yn} Cmp:${yn}`, '#CBD5E1', 14);
+      drawFirmwareText(ctx, 16, 228, `Homed: X=${snapshot.homed.x ? 'YES' : 'NO'} Y=${snapshot.homed.y ? 'YES' : 'NO'} Z=${snapshot.homed.z ? 'YES' : 'NO'}`, '#A3F7BF', 14);
+      drawFirmwareText(ctx, 16, 254, `Age: ${snapshot.snapshotAgeMs} ms`, '#94A3B8', 14);
+      drawSettingsBackBtn();
     } else if (currentScreen === 'touchCalibration') {
       drawFirmwareText(ctx, 16, 52, 'TOUCH CALIBRATION (SIMULATED)', '#00E5FF', 17);
       const pts = [
@@ -2023,6 +2085,7 @@ export const TftScreen: React.FC<TftScreenProps> = ({
     firmwareSettings,
     exitYellow,
     calibStep,
+    focusResetConfirm,
     tickNow,
     sdStore,
   ]);
@@ -2816,7 +2879,42 @@ export const TftScreen: React.FC<TftScreenProps> = ({
       return -1;
     };
 
-    if (x >= 359 && x <= 474 && y >= 226 && y <= 285 && currentScreen !== 'touchCalibration') {
+    if (currentScreen === 'advancedSetup' && focusResetConfirm !== 'none') {
+      if (focusResetConfirm === 'confirm') {
+        if (x >= 45 && x <= 220 && y >= 190 && y <= 250) {
+          onUpdateFocusData({
+            profile: [
+              { calibrated: false, zeroFocusMm: 0 },
+              { calibrated: false, zeroFocusMm: 0 },
+              { calibrated: false, zeroFocusMm: 0 },
+            ],
+            materialThicknessMm: 0,
+            thicknessValid: false,
+          });
+          setFocusResetConfirm('done');
+        } else if (x >= 260 && x <= 435 && y >= 190 && y <= 250) {
+          setFocusResetConfirm('none');
+        }
+      } else {
+        setFocusResetConfirm('none');
+      }
+      return;
+    }
+
+    const isSettingsBackScreen =
+      currentScreen === 'communication' ||
+      currentScreen === 'info' ||
+      currentScreen === 'memoryInfo' ||
+      currentScreen === 'advancedSetup' ||
+      currentScreen === 'jogDirections' ||
+      currentScreen === 'xyzDiagnostics';
+
+    if (isSettingsBackScreen) {
+      if (x >= 344 && x <= 474 && y >= 248 && y <= 286) {
+        triggerExitPop();
+        return;
+      }
+    } else if (x >= 359 && x <= 474 && y >= 226 && y <= 285 && currentScreen !== 'touchCalibration') {
       triggerExitPop();
       return;
     }
@@ -2830,48 +2928,33 @@ export const TftScreen: React.FC<TftScreenProps> = ({
         onPushScreen('touchCalibration');
       } else if (idx === 3) onPushScreen('memoryInfo');
       else if (idx === 4) onPushScreen('advancedSetup');
-      else if (idx === 5) onPushScreen('materialDefaults');
-    } else if (currentScreen === 'communication') {
-      if (x >= 16 && x <= 226 && y >= 188 && y <= 228) {
-        grblEngine.sendCommand('?');
-      }
     } else if (currentScreen === 'advancedSetup') {
       const idx = tileHit();
       if (idx === 0) onPushScreen('jogDirections');
       else if (idx === 1) onPushScreen('xyzDiagnostics');
-      else if (idx === 2) onPushScreen('debugTools');
-      else if (idx === 3) grblEngine.sendCommand('$$');
+      else if (idx === 2) {
+        onUpdateFirmwareSettings({
+          ...firmwareSettings,
+          forceHomingDebugEnabled: !firmwareSettings.forceHomingDebugEnabled,
+        });
+      } else if (idx === 3) {
+        setFocusResetConfirm('confirm');
+      } else if (idx === 4) {
+        onUpdateFirmwareSettings({
+          ...firmwareSettings,
+          sdTestMatJobEnabled: !firmwareSettings.sdTestMatJobEnabled,
+        });
+      } else if (idx === 5) {
+        onUpdateFirmwareSettings({
+          ...firmwareSettings,
+          sdSerialLogEnabled: !firmwareSettings.sdSerialLogEnabled,
+        });
+      }
     } else if (currentScreen === 'jogDirections') {
       const idx = tileHit();
       if (idx === 0) onUpdateFirmwareSettings({ ...firmwareSettings, jogXPositive: !firmwareSettings.jogXPositive });
       else if (idx === 1) onUpdateFirmwareSettings({ ...firmwareSettings, jogYPositive: !firmwareSettings.jogYPositive });
       else if (idx === 2) onUpdateFirmwareSettings({ ...firmwareSettings, jogZPositive: !firmwareSettings.jogZPositive });
-    } else if (currentScreen === 'debugTools') {
-      const idx = tileHit();
-      if (idx === 0) {
-        onUpdateFirmwareSettings({
-          ...firmwareSettings,
-          forceHomingDebugEnabled: !firmwareSettings.forceHomingDebugEnabled,
-        });
-      } else if (idx === 1) {
-        onUpdateFirmwareSettings({
-          ...firmwareSettings,
-          sdTestMatJobEnabled: !firmwareSettings.sdTestMatJobEnabled,
-        });
-      } else if (idx === 2) {
-        onUpdateFocusData({
-          profile: [
-            { calibrated: false, zeroFocusMm: 0 },
-            { calibrated: false, zeroFocusMm: 0 },
-            { calibrated: false, zeroFocusMm: 0 },
-          ],
-          materialThicknessMm: 0,
-          thicknessValid: false,
-        });
-      } else if (idx === 3) {
-        sdStore.resetDefaults();
-        onUpdateMaterialDefaults(DEFAULT_MATERIAL_PARAMS);
-      }
     } else if (currentScreen === 'touchCalibration') {
       if (calibStep < 4) {
         setCalibStep((s) => s + 1);

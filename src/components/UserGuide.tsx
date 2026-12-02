@@ -193,9 +193,9 @@ const SEARCH_INDEX: SearchItem[] = [
   {
     chapter: 'jobs',
     chapterLabel: 'Ch 07 · SD Jobs & Settings',
-    title: 'Settings, Diagnostics & Debug Tools',
-    keywords: 'settings setup communication flash calibration advanced jog directions force homing reset',
-    summary: 'Configure axis jog polarity, ping FluidNC, calibrate touch targets, inspect flash usage, or enable Force Homing.',
+    title: 'Settings, Diagnostics & Advanced Setup',
+    keywords: 'settings setup communication flash calibration advanced jog directions force homing reset save gcode log',
+    summary: 'Inspect UART link & status stream, machine info, flash usage, axis jog polarity, Force Homing, Save Gcode/Log, or reset Focus.',
     screen: 'settings',
   },
 ];
@@ -411,7 +411,7 @@ export const UserGuide: React.FC<UserGuideProps> = ({
                   <div className="border-b border-slate-800/80 pb-2">
                     <dt className="font-semibold text-white">Top Bar · K40 LASER &amp; SETUP</dt>
                     <dd className="text-xs text-slate-400 mt-0.5">
-                      Tap the right-side <span className="text-slate-200 font-medium">SETUP</span> gear icon on any screen to open System Settings, UART Ping, Flash Info, or Advanced Setup.
+                      Tap the right-side <span className="text-slate-200 font-medium">SETUP</span> gear icon on any screen to open System Settings, UART Communication, Flash Info, or Advanced Setup.
                     </dd>
                   </div>
                   <div className="border-b border-slate-800/80 pb-2">
@@ -960,7 +960,7 @@ export const UserGuide: React.FC<UserGuideProps> = ({
               <div className="flex flex-wrap gap-2">
                 <OpenScreenBtn label="JOB" screen="job" />
                 <OpenScreenBtn label="SETTINGS" screen="settings" />
-                <OpenScreenBtn label="DEBUG TOOLS" screen="debugTools" />
+                <OpenScreenBtn label="ADVANCED SETUP" screen="advancedSetup" />
               </div>
             </div>
 
@@ -988,10 +988,10 @@ export const UserGuide: React.FC<UserGuideProps> = ({
                 <div className="rounded-lg border border-slate-800 bg-slate-950/60 p-3.5 space-y-1.5">
                   <div className="font-semibold text-white flex items-center gap-2">
                     <Settings className="h-3.5 w-3.5 text-cyan-400" />
-                    Settings &amp; Debug Tools Highlights
+                    Settings &amp; Advanced Setup Highlights
                   </div>
                   <p className="text-slate-400 leading-relaxed">
-                    Use <span className="text-slate-200">Jog Directions</span> to invert X/Y/Z arrows, <span className="text-slate-200">Communication</span> to ping <code className="font-mono text-cyan-300">?</code>, and <span className="text-slate-200">Debug Tools</span> to toggle <span className="text-cyan-300">Force Homing</span> or restore default Focus &amp; SD files.
+                    Use <span className="text-slate-200">Communication</span> for live UART status reports, and <span className="text-slate-200">Advanced Setup</span> for <span className="text-slate-200">Jog Directions</span>, <span className="text-slate-200">XYZ Diagnostics</span>, <span className="text-cyan-300">Force Homing</span>, <span className="text-slate-200">Reset Focus Data</span>, <span className="text-slate-200">Save Gcode</span>, and <span className="text-slate-200">Save Log</span>.
                   </p>
                 </div>
               </div>

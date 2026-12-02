@@ -131,7 +131,9 @@ export function App() {
       setScreenStack(['main', 'materialTest', screen]);
     } else if (screen === 'lensSetup' || screen === 'thickness') {
       setScreenStack(['main', 'focus', screen]);
-    } else if (screen === 'debugTools' || screen === 'jogDirections' || screen === 'xyzDiagnostics') {
+    } else if (screen === 'debugTools') {
+      setScreenStack(['main', 'settings', 'advancedSetup']);
+    } else if (screen === 'jogDirections' || screen === 'xyzDiagnostics') {
       setScreenStack(['main', 'settings', 'advancedSetup', screen]);
     } else {
       setScreenStack(['main', screen]);
