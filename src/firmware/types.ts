@@ -40,6 +40,24 @@ export interface Vec3 {
   z: number;
 }
 
+export type ControllerFlavor = 'grblHAL' | 'FluidNC';
+
+export type BootPhase = 'probing' | 'query_grblhal' | 'query_fluidnc' | 'ready';
+
+export interface BootParamCache {
+  booting: boolean;
+  ready: boolean;
+  phase: BootPhase;
+  detectedFlavor: ControllerFlavor | null;
+  readCount: number;
+  totalSteps: number;
+  param22: number | null;
+  param44: number | null;
+  param45: number | null;
+  param46: number | null;
+  param47: number | null;
+}
+
 export interface AxisSettings {
   maxFeedX: number; // $110
   maxFeedY: number; // $111
@@ -49,6 +67,11 @@ export interface AxisSettings {
   maxTravelZ: number; // $132
   laserMaxS: number; // $30
   laserMode: boolean; // $32
+  homingMask22: number; // $22 (grblHAL: 3 = homing + single-axis enabled)
+  homeCycle44: number; // $44 (grblHAL pass 1 axis mask: 3 = XY)
+  homeCycle45: number; // $45 (grblHAL pass 2 axis mask: 4 = Z)
+  homeCycle46: number; // $46 (grblHAL pass 3 axis mask)
+  homeCycle47: number; // $47 (grblHAL pass 4 axis mask)
 }
 
 export interface FirmwareSettings {
@@ -153,6 +176,8 @@ export interface ControllerSnapshot {
   laserPowerS: number;
   feedRate: number;
   axisSettings: AxisSettings;
+  controllerFlavor: ControllerFlavor;
+  bootCache: BootParamCache;
   lastStatusReport: string;
   lastStatusAt: number;
   snapshotAgeMs: number;

@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import {
   Activity,
   AlertTriangle,
+  Cpu,
   DoorOpen,
   Eraser,
   Fan,
@@ -9,6 +10,7 @@ import {
   Lightbulb,
   Link2,
   Link2Off,
+  RotateCcw,
   Send,
   Terminal,
   Upload,
@@ -220,7 +222,7 @@ export const ControllerBench: React.FC<ControllerBenchProps> = ({
           <div className="flex items-center gap-2">
             <Activity className="h-4 w-4 text-cyan-400" />
             <h2 className="text-sm font-semibold tracking-wide text-slate-100">
-              K40 Laser Bed &amp; FluidNC Bench
+              K40 Laser Bed &amp; Controller Bench
             </h2>
           </div>
           <div className="flex items-center gap-1.5 text-xs font-mono">
@@ -357,6 +359,131 @@ export const ControllerBench: React.FC<ControllerBenchProps> = ({
             Upload .NC/.GCODE to SD
           </button>
         </div>
+
+        {/* Controller Firmware Profile & grblHAL Boot Cache Controls */}
+        {(() => {
+          const cacheStale =
+            snapshot.bootCache.ready &&
+            (snapshot.bootCache.param22 !== snapshot.axisSettings.homingMask22 ||
+              snapshot.bootCache.param44 !== snapshot.axisSettings.homeCycle44 ||
+              snapshot.bootCache.param45 !== snapshot.axisSettings.homeCycle45 ||
+              snapshot.bootCache.param46 !== snapshot.axisSettings.homeCycle46 ||
+              snapshot.bootCache.param47 !== snapshot.axisSettings.homeCycle47);
+          return (
+            <div className="mt-3 rounded-lg border border-slate-800 bg-slate-950/75 p-2.5 text-xs space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <Cpu className="h-3.5 w-3.5 text-cyan-400" />
+                  <span className="font-semibold text-slate-200">Controller FW:</span>
+                  {(['grblHAL', 'FluidNC'] as const).map((fw) => (
+                    <button
+                      key={fw}
+                      type="button"
+                      onClick={() => grblEngine.setControllerFlavor(fw)}
+                      className={`rounded px-2 py-0.5 font-mono text-[11px] border cursor-pointer transition-colors ${
+                        snapshot.controllerFlavor === fw
+                          ? 'border-cyan-400/60 bg-cyan-500/20 text-cyan-200 font-semibold'
+                          : 'border-slate-700 bg-slate-900 text-slate-400 hover:text-slate-200'
+                      }`}
+                    >
+                      {fw}
+                    </button>
+                  ))}
+                </div>
+                <span className="text-[11px] text-amber-300/90">
+                  Classic Grbl: Not guaranteed
+                </span>
+              </div>
+
+              {snapshot.controllerFlavor === 'grblHAL' ? (
+                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-800/80 pt-2 font-mono text-[11px]">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-slate-400">$22:</span>
+                    {[3, 1, 0].map((v) => (
+                      <button
+                        key={`p22-${v}`}
+                        type="button"
+                        onClick={() => grblEngine.setControllerGrblParam(22, v)}
+                        className={`rounded px-1.5 py-0.5 border cursor-pointer ${
+                          snapshot.axisSettings.homingMask22 === v
+                            ? 'border-emerald-500/60 bg-emerald-500/20 text-emerald-200'
+                            : 'border-slate-700 bg-slate-900 text-slate-400 hover:text-slate-200'
+                        }`}
+                        title={
+                          v === 3
+                            ? '$22=3: Homing + Single-axis enabled'
+                            : v === 1
+                              ? '$22=1: Single-axis disabled (shows MAIN popup)'
+                              : '$22=0: Homing disabled (shows MAIN popup)'
+                        }
+                      >
+                        ={v}
+                      </button>
+                    ))}
+
+                    <span className="ml-1 text-slate-400">$44:</span>
+                    {[3, 1, 4, 0].map((v) => (
+                      <button
+                        key={`p44-${v}`}
+                        type="button"
+                        onClick={() => grblEngine.setControllerGrblParam(44, v)}
+                        className={`rounded px-1.5 py-0.5 border cursor-pointer ${
+                          snapshot.axisSettings.homeCycle44 === v
+                            ? 'border-emerald-500/60 bg-emerald-500/20 text-emerald-200'
+                            : 'border-slate-700 bg-slate-900 text-slate-400 hover:text-slate-200'
+                        }`}
+                        title={
+                          v === 3
+                            ? '$44=3: Pass 1 = XY (HOME XY visible)'
+                            : `$44=${v}: Pass 1 != XY (hides HOME XY only)`
+                        }
+                      >
+                        ={v}
+                      </button>
+                    ))}
+
+                    <span className="text-slate-500">
+                      $45–47:{snapshot.axisSettings.homeCycle45}/{snapshot.axisSettings.homeCycle46}/{snapshot.axisSettings.homeCycle47}
+                    </span>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => grblEngine.startBootSequence('Manual TFT Reboot')}
+                    className={`inline-flex items-center gap-1 rounded border px-2 py-0.5 text-[11px] font-sans font-medium cursor-pointer ${
+                      cacheStale
+                        ? 'border-amber-400/70 bg-amber-500/20 text-amber-200 animate-pulse'
+                        : 'border-slate-700 bg-slate-800 text-slate-300 hover:text-white'
+                    }`}
+                    title="Re-reads $22 and $44-$47 into TFT boot cache without modifying controller EEPROM"
+                  >
+                    <RotateCcw className="h-3 w-3" />
+                    {cacheStale ? 'Reboot TFT (Sync Cache)' : 'Reboot TFT'}
+                  </button>
+                </div>
+              ) : (
+                <div className="border-t border-slate-800/80 pt-1.5 text-[11px] text-slate-400">
+                  Auto-detected via <span className="font-mono text-cyan-300">$I</span>: FluidNC boot queries{' '}
+                  <span className="font-mono text-cyan-300">$G / $$</span> (skips{' '}
+                  <span className="font-mono">$22, $44–$47</span>) and <span className="font-mono text-cyan-300">HOME XY</span> sends{' '}
+                  <span className="font-mono text-cyan-300">$HXY</span>.
+                </div>
+              )}
+
+              {snapshot.controllerFlavor === 'grblHAL' && (
+                <div className="flex flex-wrap items-center justify-between gap-2 text-[10px] font-mono text-slate-500">
+                  <span>
+                    TFT Boot Cache:{' '}
+                    {snapshot.bootCache.ready
+                      ? `$22=${snapshot.bootCache.param22} $44=${snapshot.bootCache.param44} $45=${snapshot.bootCache.param45} $46=${snapshot.bootCache.param46} $47=${snapshot.bootCache.param47}`
+                      : `Reading (${snapshot.bootCache.readCount}/${snapshot.bootCache.totalSteps})...`}
+                  </span>
+                  <span>Auto-detected via $I · No auto-write</span>
+                </div>
+              )}
+            </div>
+          );
+        })()}
       </div>
 
       {/* UART TX / RX Serial Monitor */}
@@ -365,7 +492,7 @@ export const ControllerBench: React.FC<ControllerBenchProps> = ({
           <div className="flex items-center gap-2">
             <Terminal className="h-4 w-4 text-cyan-400" />
             <h3 className="text-sm font-semibold text-slate-100">
-              FluidNC / GRBL UART Console
+              grblHAL / FluidNC UART Console
             </h3>
           </div>
           <button

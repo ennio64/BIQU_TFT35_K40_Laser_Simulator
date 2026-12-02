@@ -1,5 +1,7 @@
 import {
   AxisSettings,
+  BootParamCache,
+  ControllerFlavor,
   ControllerSnapshot,
   LaserTraceSegment,
   MachineState,
@@ -59,6 +61,8 @@ export class GrblEngine {
   private lastStatusAt = Date.now();
   private speedMultiplier = 1;
 
+  private controllerFlavor: ControllerFlavor = 'grblHAL';
+
   private axisSettings: AxisSettings = {
     maxFeedX: 3000,
     maxFeedY: 3000,
@@ -68,7 +72,27 @@ export class GrblEngine {
     maxTravelZ: 50,
     laserMaxS: 1000,
     laserMode: true,
+    homingMask22: 3,
+    homeCycle44: 3,
+    homeCycle45: 4,
+    homeCycle46: 0,
+    homeCycle47: 0,
   };
+
+  private bootCache: BootParamCache = {
+    booting: true,
+    ready: false,
+    phase: 'probing',
+    detectedFlavor: null,
+    readCount: 0,
+    totalSteps: 1,
+    param22: null,
+    param44: null,
+    param45: null,
+    param46: null,
+    param47: null,
+  };
+  private bootTimers: number[] = [];
 
   private queue: MotionTask[] = [];
   private activeTask: MotionTask | null = null;
@@ -100,8 +124,9 @@ export class GrblEngine {
   private lastTickMs = performance.now();
 
   constructor() {
-    this.pushLog('SYS', 'FluidNC v3.7 K40 Virtual Controller initialized @ 115200 baud');
+    this.pushLog('SYS', 'K40 Virtual Controller initialized @ 115200 baud (grblHAL / FluidNC)');
     this.updateStatusReport();
+    this.startBootSequence('Power-on boot');
     this.startLoop();
   }
 
@@ -172,6 +197,8 @@ export class GrblEngine {
       laserPowerS: this.laserPowerS,
       feedRate: this.activeFeed,
       axisSettings: { ...this.axisSettings },
+      controllerFlavor: this.controllerFlavor,
+      bootCache: { ...this.bootCache },
       lastStatusReport: this.lastStatusReport,
       lastStatusAt: this.lastStatusAt,
       snapshotAgeMs: Date.now() - this.lastStatusAt,
@@ -180,10 +207,150 @@ export class GrblEngine {
     };
   }
 
+  private clearBootTimers(): void {
+    for (const id of this.bootTimers) {
+      window.clearTimeout(id);
+    }
+    this.bootTimers = [];
+  }
+
+  startBootSequence(reason = 'TFT Boot'): void {
+    this.clearBootTimers();
+    this.bootCache = {
+      booting: true,
+      ready: false,
+      phase: 'probing',
+      detectedFlavor: null,
+      readCount: 0,
+      totalSteps: 1,
+      param22: null,
+      param44: null,
+      param45: null,
+      param46: null,
+      param47: null,
+    };
+    this.pushLog('SYS', `${reason}: probing controller firmware ($I)...`);
+    this.emit();
+
+    if (!this.connected) return;
+
+    this.bootTimers.push(
+      window.setTimeout(() => {
+        if (!this.connected) return;
+        this.sendCommand('$I');
+
+        const detected: ControllerFlavor = this.controllerFlavor;
+        this.bootCache.detectedFlavor = detected;
+
+        if (detected === 'grblHAL') {
+          this.bootCache.phase = 'query_grblhal';
+          this.bootCache.readCount = 0;
+          this.bootCache.totalSteps = 5;
+          this.pushLog('SYS', 'Detected grblHAL: querying $22 and $44-$47 (wait all 5)...');
+          this.emit();
+
+          const queries: Array<{ cmd: '$22' | '$44' | '$45' | '$46' | '$47'; delay: number; idx: number }> = [
+            { cmd: '$22', delay: 120, idx: 1 },
+            { cmd: '$44', delay: 240, idx: 2 },
+            { cmd: '$45', delay: 360, idx: 3 },
+            { cmd: '$46', delay: 480, idx: 4 },
+            { cmd: '$47', delay: 600, idx: 5 },
+          ];
+
+          for (const q of queries) {
+            this.bootTimers.push(
+              window.setTimeout(() => {
+                if (!this.connected) return;
+                this.sendCommand(q.cmd);
+                const val =
+                  q.cmd === '$22'
+                    ? this.axisSettings.homingMask22
+                    : q.cmd === '$44'
+                      ? this.axisSettings.homeCycle44
+                      : q.cmd === '$45'
+                        ? this.axisSettings.homeCycle45
+                        : q.cmd === '$46'
+                          ? this.axisSettings.homeCycle46
+                          : this.axisSettings.homeCycle47;
+                if (q.cmd === '$22') this.bootCache.param22 = val;
+                else if (q.cmd === '$44') this.bootCache.param44 = val;
+                else if (q.cmd === '$45') this.bootCache.param45 = val;
+                else if (q.cmd === '$46') this.bootCache.param46 = val;
+                else if (q.cmd === '$47') this.bootCache.param47 = val;
+                this.bootCache.readCount = q.idx;
+                if (q.idx === 5) {
+                  this.bootCache.phase = 'ready';
+                  this.bootCache.booting = false;
+                  this.bootCache.ready = true;
+                  this.pushLog(
+                    'SYS',
+                    `grblHAL boot cache ready: $22=${this.bootCache.param22} $44=${this.bootCache.param44} $45=${this.bootCache.param45} $46=${this.bootCache.param46} $47=${this.bootCache.param47}`
+                  );
+                }
+                this.emit();
+              }, q.delay)
+            );
+          }
+        } else {
+          this.bootCache.phase = 'query_fluidnc';
+          this.bootCache.readCount = 0;
+          this.bootCache.totalSteps = 2;
+          this.pushLog('SYS', 'Detected FluidNC: querying $G & $$ (skipping grblHAL $22/$44-$47)...');
+          this.emit();
+
+          const fluidQueries: Array<{ cmd: '$G' | '$$'; delay: number; idx: number }> = [
+            { cmd: '$G', delay: 140, idx: 1 },
+            { cmd: '$$', delay: 280, idx: 2 },
+          ];
+
+          for (const q of fluidQueries) {
+            this.bootTimers.push(
+              window.setTimeout(() => {
+                if (!this.connected) return;
+                this.sendCommand(q.cmd);
+                this.bootCache.readCount = q.idx;
+                if (q.idx === 2) {
+                  this.bootCache.phase = 'ready';
+                  this.bootCache.booting = false;
+                  this.bootCache.ready = true;
+                  this.pushLog('SYS', 'FluidNC boot sync ready ($HXY enabled)');
+                }
+                this.emit();
+              }, q.delay)
+            );
+          }
+        }
+      }, 80)
+    );
+  }
+
+  setControllerFlavor(flavor: ControllerFlavor): void {
+    if (this.controllerFlavor === flavor) return;
+    this.controllerFlavor = flavor;
+    this.pushLog('SYS', `Controller profile switched to ${flavor}`);
+    this.startBootSequence(`Switch to ${flavor}`);
+  }
+
+  setControllerGrblParam(param: 22 | 44 | 45 | 46 | 47, value: number): void {
+    const clean = Math.max(0, Math.min(255, Math.round(value)));
+    if (param === 22) this.axisSettings.homingMask22 = clean;
+    else if (param === 44) this.axisSettings.homeCycle44 = clean;
+    else if (param === 45) this.axisSettings.homeCycle45 = clean;
+    else if (param === 46) this.axisSettings.homeCycle46 = clean;
+    else if (param === 47) this.axisSettings.homeCycle47 = clean;
+    this.pushLog('SYS', `Controller EEPROM updated externally: $${param}=${clean} (TFT cache updates on boot)`);
+    this.emit();
+  }
+
   setConnected(connected: boolean): void {
     this.connected = connected;
     this.pushLog('SYS', connected ? 'UART Link Connected' : 'UART Link Disconnected');
-    this.emit();
+    if (connected) {
+      this.startBootSequence('UART Reconnect');
+    } else {
+      this.clearBootTimers();
+      this.emit();
+    }
   }
 
   triggerAlarm(reason = 'Hard limit / Safety Interlock'): void {
@@ -502,10 +669,33 @@ export class GrblEngine {
       return;
     }
 
+    if (upper === '$I') {
+      if (this.controllerFlavor === 'grblHAL') {
+        this.pushLog('RX', '[VER:1.1f.20250101:grblHAL K40]');
+        this.pushLog('RX', '[OPT:VNM,35,254]');
+        this.pushLog('RX', '[NEWOPT:ENUMS,RT+,HOME]');
+      } else {
+        this.pushLog('RX', '[VER:3.7f.FluidNC v4.1.1:]');
+        this.pushLog('RX', '[OPT:PHS]');
+      }
+      this.pushLog('RX', 'ok');
+      this.emit();
+      return;
+    }
+
     if (upper === '$$') {
       const s = this.axisSettings;
+      if (this.controllerFlavor === 'grblHAL') {
+        this.pushLog('RX', `$22=${s.homingMask22}`);
+      }
       this.pushLog('RX', `$30=${s.laserMaxS}`);
       this.pushLog('RX', `$32=${s.laserMode ? 1 : 0}`);
+      if (this.controllerFlavor === 'grblHAL') {
+        this.pushLog('RX', `$44=${s.homeCycle44}`);
+        this.pushLog('RX', `$45=${s.homeCycle45}`);
+        this.pushLog('RX', `$46=${s.homeCycle46}`);
+        this.pushLog('RX', `$47=${s.homeCycle47}`);
+      }
       this.pushLog('RX', `$110=${s.maxFeedX}`);
       this.pushLog('RX', `$111=${s.maxFeedY}`);
       this.pushLog('RX', `$112=${s.maxFeedZ}`);
@@ -517,14 +707,50 @@ export class GrblEngine {
       return;
     }
 
+    const singleParamMatch = upper.match(/^\$(22|44|45|46|47)(?:=(\d+))?$/);
+    if (singleParamMatch) {
+      if (this.controllerFlavor !== 'grblHAL') {
+        this.pushLog('RX', 'error:3 (grblHAL setting only)');
+        this.emit();
+        return;
+      }
+      const p = Number(singleParamMatch[1]) as 22 | 44 | 45 | 46 | 47;
+      if (singleParamMatch[2] !== undefined) {
+        const val = Math.max(0, Math.min(255, Number(singleParamMatch[2])));
+        if (p === 22) this.axisSettings.homingMask22 = val;
+        else if (p === 44) this.axisSettings.homeCycle44 = val;
+        else if (p === 45) this.axisSettings.homeCycle45 = val;
+        else if (p === 46) this.axisSettings.homeCycle46 = val;
+        else if (p === 47) this.axisSettings.homeCycle47 = val;
+      } else {
+        const val =
+          p === 22
+            ? this.axisSettings.homingMask22
+            : p === 44
+              ? this.axisSettings.homeCycle44
+              : p === 45
+                ? this.axisSettings.homeCycle45
+                : p === 46
+                  ? this.axisSettings.homeCycle46
+                  : this.axisSettings.homeCycle47;
+        this.pushLog('RX', `$${p}=${val}`);
+      }
+      this.pushLog('RX', 'ok');
+      this.emit();
+      return;
+    }
+
     if (upper.startsWith('$H')) {
       if (this.state === 'Alarm') {
         this.alarmReason = null;
       }
+      const passZ =
+        this.controllerFlavor === 'FluidNC' ||
+        ((this.axisSettings.homeCycle45 | this.axisSettings.homeCycle46 | this.axisSettings.homeCycle47) & 4) !== 0;
       const axes = {
-        x: upper === '$H' || upper === '$HX' || upper === '$H=XY',
-        y: upper === '$H' || upper === '$HY' || upper === '$H=XY',
-        z: upper === '$H' || upper === '$HZ',
+        x: upper === '$H' || upper === '$HX' || upper === '$HXY',
+        y: upper === '$H' || upper === '$HY' || upper === '$HXY',
+        z: upper === '$HZ' || (upper === '$H' && passZ),
       };
       const target: Vec3 = {
         x: axes.x ? 0 : this.mpos.x,

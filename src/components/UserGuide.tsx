@@ -97,9 +97,9 @@ const SEARCH_INDEX: SearchItem[] = [
   {
     chapter: 'motion',
     chapterLabel: 'Ch 02 · Motion',
-    title: 'Homing Screen ($HX, $HY, $HXY, $HZ)',
-    keywords: 'home zero x y z xy $h limit switch machine zero',
-    summary: 'Establishes physical machine zero (MPos = 0) and marks axes as homed, unlocking absolute G53 Z-focus moves.',
+    title: 'Homing Screen ($HX, $HY, $H / $HXY, $HZ)',
+    keywords: 'home zero x y z xy $h $22 $44 $45 $46 $47 grblhal fluidnc limit switch popup',
+    summary: 'Boot caches $22 and $44-$47; $22=3 unlocks HOMING, $44=3 shows HOME XY ($H on grblHAL, $HXY on FluidNC).',
     screen: 'home',
   },
   {
@@ -295,8 +295,13 @@ export const UserGuide: React.FC<UserGuideProps> = ({
               BIQU TFT35 V1.2 · K40 Laser Firmware Guide
             </h2>
             <p className="mt-1 text-sm text-slate-400 max-w-2xl">
-              Explore every touchscreen menu, laser safety interlock, lens focus workflow, and FluidNC command. Click any screen launcher to jump the live TFT35 display on the left directly to that menu.
+              Explore every touchscreen menu, laser safety interlock, lens focus workflow, and controller command. Compatible with <strong className="text-slate-200">grblHAL</strong> and <strong className="text-slate-200">FluidNC</strong> (operation with <span className="text-amber-300 font-medium">classic Grbl is not guaranteed</span>).
             </p>
+            <div className="mt-2 inline-flex flex-wrap items-center gap-2 rounded-md border border-amber-500/30 bg-amber-500/10 px-2.5 py-1 text-[11px] text-amber-200">
+              <span className="font-semibold text-emerald-300">Supported: grblHAL &amp; FluidNC</span>
+              <span className="text-slate-500">·</span>
+              <span>Not guaranteed on classic Grbl (0.9 / 1.1h)</span>
+            </div>
           </div>
 
           <div className="relative w-full sm:w-72 shrink-0">
@@ -553,13 +558,13 @@ export const UserGuide: React.FC<UserGuideProps> = ({
                   <span>1. Home ($H)</span>
                 </div>
                 <p className="text-slate-400 leading-relaxed">
-                  Resets physical machine zero against endstops so coordinates stay accurate across the <span className="tabular-nums text-slate-200">{snapshot.axisSettings.maxTravelX}×{snapshot.axisSettings.maxTravelY}×{snapshot.axisSettings.maxTravelZ} mm</span> envelope.
+                  At boot, the TFT probes <code className="text-cyan-300">$I</code> to auto-detect the controller firmware: on <strong className="text-slate-200">grblHAL</strong> it waits to read and cache <code className="text-slate-200">$22</code> and <code className="text-slate-200">$44–$47</code> (never auto-modifying EEPROM), while on <strong className="text-slate-200">FluidNC</strong> it queries <code className="text-slate-200">$G / $$</code> and uses <code className="text-cyan-300">$HXY</code>.
                 </p>
                 <ul className="space-y-1 font-mono text-[11px] text-slate-300 pt-1">
-                  <li>Zero X → sends <code className="text-cyan-300">$HX</code></li>
-                  <li>Zero Y → sends <code className="text-cyan-300">$HY</code></li>
-                  <li>Zero XY → sends <code className="text-cyan-300">$HXY</code></li>
-                  <li>Zero Z → sends <code className="text-cyan-300">$HZ</code> (required for Focus)</li>
+                  <li>Zero X / Y / Z → <code className="text-cyan-300">$HX</code>, <code className="text-cyan-300">$HY</code>, <code className="text-cyan-300">$HZ</code></li>
+                  <li>Zero XY → <code className="text-cyan-300">$H</code> (grblHAL) / <code className="text-cyan-300">$HXY</code> (FluidNC)</li>
+                  <li>grblHAL <code className="text-amber-300">$22 != 3</code> → popup on MAIN, locks HOMING</li>
+                  <li>grblHAL <code className="text-amber-300">$44 != 3</code> → hides only HOME XY</li>
                 </ul>
               </div>
 
@@ -999,7 +1004,7 @@ export const UserGuide: React.FC<UserGuideProps> = ({
               <div className="space-y-3">
                 <h4 className="text-sm font-semibold text-white flex items-center gap-2">
                   <Terminal className="h-4 w-4 text-cyan-400" />
-                  FluidNC / GRBL Command Reference
+                  grblHAL / FluidNC Command Reference (Not guaranteed on Classic Grbl)
                 </h4>
                 <div className="overflow-hidden rounded-lg border border-slate-800">
                   <table className="w-full text-left text-xs">
@@ -1011,7 +1016,9 @@ export const UserGuide: React.FC<UserGuideProps> = ({
                     </thead>
                     <tbody className="divide-y divide-slate-800/80 text-slate-300">
                       {[
-                        ['$H / $HX / $HY / $HZ', 'Run full or single-axis homing cycle'],
+                        ['$22, $44-$47', 'Read & cached at boot (grblHAL); never auto-modified'],
+                        ['$H / $HXY', 'HOME XY: $H on grblHAL, $HXY on FluidNC ($44=3)'],
+                        ['$HX / $HY / $HZ', 'Run individual X, Y, or Z homing cycle'],
                         ['$X', 'Unlock Alarm state without re-homing'],
                         ['$J=G91 X10 F1200', 'Jog relative distance (0x85 cancels)'],
                         ['G92 X0 Y0', 'Zero Work Coordinates (updates WCO)'],

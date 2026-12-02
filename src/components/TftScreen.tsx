@@ -208,6 +208,7 @@ export const TftScreen: React.FC<TftScreenProps> = ({
   const [exitYellow, setExitYellow] = useState<boolean>(false);
   const [calibStep, setCalibStep] = useState<number>(0);
   const [focusResetConfirm, setFocusResetConfirm] = useState<'none' | 'confirm' | 'done'>('none');
+  const [mainHomePopup, setMainHomePopup] = useState<boolean>(false);
   const [tickNow, setTickNow] = useState<number>(() => Date.now());
 
   const currentScreen = screenStack[screenStack.length - 1] ?? 'main';
@@ -231,10 +232,14 @@ export const TftScreen: React.FC<TftScreenProps> = ({
       setJobStage('browser');
       setCalibStep(0);
       setFocusResetConfirm('none');
+      setMainHomePopup(false);
     }
   }, [navigationSignal]);
 
   useEffect(() => {
+    if (currentScreen !== 'main' && mainHomePopup) {
+      setMainHomePopup(false);
+    }
     if (currentScreen !== 'advancedSetup' && focusResetConfirm !== 'none') {
       setFocusResetConfirm('none');
     }
@@ -244,7 +249,7 @@ export const TftScreen: React.FC<TftScreenProps> = ({
     if (currentScreen === 'job' && jobStage === 'browser') {
       setJobPageOffset(0);
     }
-  }, [currentScreen, focusData.materialThicknessMm, jobStage, focusResetConfirm]);
+  }, [currentScreen, focusData.materialThicknessMm, jobStage, focusResetConfirm, mainHomePopup]);
 
   // Keep Material Test monitor synced with job completion/abort
   useEffect(() => {
@@ -387,6 +392,76 @@ export const TftScreen: React.FC<TftScreenProps> = ({
       return Math.abs(snapshot.mpos.z - prof.zeroFocusMm) > 0.005;
     };
 
+    // BOOT WAIT GATE: auto-detects controller via $I and runs differentiated queries
+    if (snapshot.connected && snapshot.bootCache.booting) {
+      const bc = snapshot.bootCache;
+      drawBaseChrome(false);
+      const header =
+        bc.phase === 'probing'
+          ? 'BOOTING · DETECTING CONTROLLER FW'
+          : bc.detectedFlavor === 'grblHAL'
+            ? 'DETECTED GRBLHAL · READING PARAMS'
+            : 'DETECTED FLUIDNC · SYNCING CONFIG';
+      drawFirmwareText(ctx, 20, 56, header, '#00E5FF', 16);
+
+      const subLine =
+        bc.phase === 'probing'
+          ? 'Sending $I to identify controller...'
+          : bc.detectedFlavor === 'grblHAL'
+            ? `Querying $22, $44-$47 (${bc.readCount}/${bc.totalSteps} cached)`
+            : `Querying $G & $$ (${bc.readCount}/${bc.totalSteps}, skip $44-$47)`;
+      drawFirmwareText(ctx, 20, 84, subLine, '#FFFFFF', 14);
+
+      const barW = 440;
+      const pct = bc.totalSteps > 0 ? bc.readCount / bc.totalSteps : 0;
+      ctx.strokeStyle = '#1F4B6E';
+      ctx.strokeRect(20, 112, barW, 14);
+      ctx.fillStyle = '#00E5FF';
+      ctx.fillRect(21, 113, Math.round((barW - 2) * pct), 12);
+
+      if (bc.phase === 'probing') {
+        drawFirmwareText(ctx, 24, 148, '$I Version Probe', '#CBD5E1', 14);
+        drawFirmwareText(ctx, 260, 148, 'PROBING...', '#FBBF24', 14);
+      } else if (bc.detectedFlavor === 'grblHAL') {
+        const items: Array<[string, number | null]> = [
+          ['$22 (Homing Mask)', bc.param22],
+          ['$44 (Pass 1 Mask)', bc.param44],
+          ['$45 (Pass 2 Mask)', bc.param45],
+          ['$46 (Pass 3 Mask)', bc.param46],
+          ['$47 (Pass 4 Mask)', bc.param47],
+        ];
+        items.forEach(([label, val], i) => {
+          const yRow = 140 + i * 22;
+          drawFirmwareText(ctx, 24, yRow, label, '#CBD5E1', 13);
+          drawFirmwareText(
+            ctx,
+            260,
+            yRow,
+            val === null ? 'READING...' : `CACHED = ${val}`,
+            val === null ? '#FBBF24' : '#4ADE80',
+            13
+          );
+        });
+      } else {
+        drawFirmwareText(ctx, 24, 142, '$I Controller ID', '#CBD5E1', 13);
+        drawFirmwareText(ctx, 260, 142, 'FluidNC', '#4ADE80', 13);
+        drawFirmwareText(ctx, 24, 166, '$G Modal State', '#CBD5E1', 13);
+        drawFirmwareText(ctx, 260, 166, bc.readCount >= 1 ? 'OK' : 'READING...', bc.readCount >= 1 ? '#4ADE80' : '#FBBF24', 13);
+        drawFirmwareText(ctx, 24, 190, '$$ Travel / Laser Config', '#CBD5E1', 13);
+        drawFirmwareText(ctx, 260, 190, bc.readCount >= 2 ? 'OK' : 'WAITING...', bc.readCount >= 2 ? '#4ADE80' : '#FBBF24', 13);
+      }
+
+      drawFirmwareText(
+        ctx,
+        20,
+        258,
+        'Compat: grblHAL & FluidNC (Classic Grbl not guaranteed)',
+        '#94A3B8',
+        12
+      );
+      return;
+    }
+
     // SCREEN RENDER DISPATCH
     if (currentScreen === 'main') {
       drawBaseChrome();
@@ -443,6 +518,13 @@ export const TftScreen: React.FC<TftScreenProps> = ({
           );
         }
       }
+
+      if (mainHomePopup) {
+        drawBmp(ctx, '09_P_WARNING.bmp', 90, 70, 300, 180);
+        ctx.fillStyle = '#FF8C00';
+        ctx.fillRect(108, 151, 265, 31);
+        drawPopupWrappedText(ctx, 154, 'HOMING DISABLED ($22)\nSET $22=3 ON GRBLHAL', '#000000');
+      }
       return;
     }
 
@@ -451,7 +533,11 @@ export const TftScreen: React.FC<TftScreenProps> = ({
       drawCoordBox(49, false);
       drawBmp(ctx, '01_B_ZeroX.bmp', 214, 49, 129, 76);
       drawBmp(ctx, '01_B_ZeroY.bmp', 347, 49, 129, 76);
-      drawBmp(ctx, '01_B_ZeroXY.bmp', 214, 136, 129, 77);
+      const showHomeXY =
+        snapshot.controllerFlavor === 'FluidNC' || snapshot.bootCache.param44 === 3;
+      if (showHomeXY) {
+        drawBmp(ctx, '01_B_ZeroXY.bmp', 214, 136, 129, 77);
+      }
       drawBmp(ctx, '01_B_ZeroZ.bmp', 347, 136, 129, 77);
       drawBmp(ctx, '01_T_Title.bmp', 41, 199, 119, 44);
       drawExitBtn(359, 226);
@@ -1926,7 +2012,7 @@ export const TftScreen: React.FC<TftScreenProps> = ({
       drawMenuTile(4, 'ADVANCED SETUP');
       drawExitBtn(359, 226);
     } else if (currentScreen === 'communication') {
-      drawFirmwareText(ctx, 16, 52, 'COMMUNICATION (UART / FLUIDNC)', '#00E5FF', 16);
+      drawFirmwareText(ctx, 16, 52, `COMMUNICATION (UART / ${snapshot.controllerFlavor.toUpperCase()})`, '#00E5FF', 16);
       drawFirmwareText(ctx, 16, 86, 'Baud Rate: 115200 bps (8N1)', '#FFFFFF', 15);
       drawFirmwareText(ctx, 16, 114, `Link State: ${snapshot.connected ? 'CONNECTED' : 'DISCONNECTED'}`, snapshot.connected ? '#4ADE80' : '#F87171', 15);
       const lines = getReportLines(snapshot.lastStatusReport, 31, 4);
@@ -1935,14 +2021,27 @@ export const TftScreen: React.FC<TftScreenProps> = ({
       });
       drawSettingsBackBtn();
     } else if (currentScreen === 'info') {
+      const c22 = snapshot.bootCache.param22 ?? snapshot.axisSettings.homingMask22;
+      const c44 = snapshot.bootCache.param44 ?? snapshot.axisSettings.homeCycle44;
       drawFirmwareText(ctx, 16, 52, 'FIRMWARE & MACHINE INFO', '#00E5FF', 17);
-      drawFirmwareText(ctx, 16, 82, 'Board: BTT TFT35 V1.2 (STM32F103)', '#FFFFFF', 14);
-      drawFirmwareText(ctx, 16, 106, 'FW: K40 Simulator (Web Canvas)', '#CBD5E1', 14);
-      drawFirmwareText(ctx, 16, 130, `Bed: X=${Math.round(snapshot.axisSettings.maxTravelX)} Y=${Math.round(snapshot.axisSettings.maxTravelY)} Z=${Math.round(snapshot.axisSettings.maxTravelZ)} mm`, '#CBD5E1', 14);
-      drawFirmwareText(ctx, 16, 154, `Feed: X=${Math.round(snapshot.axisSettings.maxFeedX)} Y=${Math.round(snapshot.axisSettings.maxFeedY)} Z=${Math.round(snapshot.axisSettings.maxFeedZ)} mm/min`, '#CBD5E1', 14);
-      drawFirmwareText(ctx, 16, 178, `Laser Max S:${Math.round(snapshot.axisSettings.laserMaxS)} ($32=${snapshot.axisSettings.laserMode ? 1 : 0})`, '#CBD5E1', 14);
-      drawFirmwareText(ctx, 16, 202, 'Controller FW: FluidNC v4.1.1.', '#CBD5E1', 14);
-      drawFirmwareText(ctx, 16, 230, 'Credits: ENNIO SESANA 2026', '#00E5FF', 14);
+      drawFirmwareText(ctx, 16, 80, 'Board: BTT TFT35 V1.2 (STM32F103)', '#FFFFFF', 14);
+      drawFirmwareText(ctx, 16, 102, 'FW: K40 Simulator (Web Canvas)', '#CBD5E1', 14);
+      drawFirmwareText(ctx, 16, 124, `Bed: X=${Math.round(snapshot.axisSettings.maxTravelX)} Y=${Math.round(snapshot.axisSettings.maxTravelY)} Z=${Math.round(snapshot.axisSettings.maxTravelZ)} mm`, '#CBD5E1', 14);
+      drawFirmwareText(ctx, 16, 146, `Feed: X=${Math.round(snapshot.axisSettings.maxFeedX)} Y=${Math.round(snapshot.axisSettings.maxFeedY)} Z=${Math.round(snapshot.axisSettings.maxFeedZ)} mm/min`, '#CBD5E1', 14);
+      drawFirmwareText(ctx, 16, 168, `Laser Max S:${Math.round(snapshot.axisSettings.laserMaxS)} ($32=${snapshot.axisSettings.laserMode ? 1 : 0})`, '#CBD5E1', 14);
+      drawFirmwareText(
+        ctx,
+        16,
+        190,
+        snapshot.controllerFlavor === 'grblHAL'
+          ? `Controller: grblHAL 1.1f ($22=${c22} $44=${c44})`
+          : 'Controller: FluidNC v4.1.1',
+        '#CBD5E1',
+        14
+      );
+      drawFirmwareText(ctx, 16, 212, 'Compat: grblHAL / FluidNC ONLY', '#FBBF24', 13);
+      drawFirmwareText(ctx, 16, 232, 'Classic Grbl: NOT guaranteed', '#F87171', 13);
+      drawFirmwareText(ctx, 16, 258, 'Credits: ENNIO SESANA 2026', '#00E5FF', 14);
       drawSettingsBackBtn();
     } else if (currentScreen === 'memoryInfo') {
       drawFirmwareText(ctx, 16, 52, 'W25Q FLASH & STORAGE INFO', '#00E5FF', 17);
@@ -2086,6 +2185,7 @@ export const TftScreen: React.FC<TftScreenProps> = ({
     exitYellow,
     calibStep,
     focusResetConfirm,
+    mainHomePopup,
     tickNow,
     sdStore,
   ]);
@@ -2099,6 +2199,7 @@ export const TftScreen: React.FC<TftScreenProps> = ({
   };
 
   const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (snapshot.connected && snapshot.bootCache.booting) return;
     e.currentTarget.setPointerCapture(e.pointerId);
     const { x, y } = toCanvasCoords(e);
 
@@ -2176,6 +2277,7 @@ export const TftScreen: React.FC<TftScreenProps> = ({
   };
 
   const handlePointerUp = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (snapshot.connected && snapshot.bootCache.booting) return;
     const { x, y } = toCanvasCoords(e);
 
     if (jogPressedArrow >= 0) {
@@ -2195,6 +2297,14 @@ export const TftScreen: React.FC<TftScreenProps> = ({
 
     // MAIN SCREEN
     if (currentScreen === 'main') {
+      if (mainHomePopup) {
+        if (x >= 180 && x <= 300 && y >= 195 && y <= 242) {
+          setMainHomePopup(false);
+        } else if (x >= 90 && x <= 390 && y >= 70 && y <= 250) {
+          setMainHomePopup(false);
+        }
+        return;
+      }
       const rects: TouchRect[] = [
         { x0: 6, y0: 160, x1: 119, y1: 219, id: 0 },
         { x0: 124, y0: 160, x1: 237, y1: 219, id: 1 },
@@ -2215,7 +2325,15 @@ export const TftScreen: React.FC<TftScreenProps> = ({
         grblEngine.sendRealtimeByte(0x18);
         grblEngine.sendCommand('$X');
       } else if (!main2Active) {
-        if (key === 0) onPushScreen('home');
+        if (key === 0) {
+          const homingAllowed =
+            snapshot.controllerFlavor === 'FluidNC' || snapshot.bootCache.param22 === 3;
+          if (!homingAllowed) {
+            setMainHomePopup(true);
+          } else {
+            onPushScreen('home');
+          }
+        }
         else if (key === 1) onPushScreen('move');
         else if (key === 2) onPushScreen('origin');
         else if (key === 3) grblEngine.sendCommand(snapshot.cabinLight ? 'M65 P0' : 'M64 P0');
@@ -2245,11 +2363,13 @@ export const TftScreen: React.FC<TftScreenProps> = ({
 
     if (currentScreen === 'home') {
       if (headerSetupHit) return onPushScreen('settings');
+      const showHomeXY =
+        snapshot.controllerFlavor === 'FluidNC' || snapshot.bootCache.param44 === 3;
       const key = hitTest(
         [
           { x0: 214, y0: 49, x1: 342, y1: 124, id: 0 },
           { x0: 347, y0: 49, x1: 475, y1: 124, id: 1 },
-          { x0: 214, y0: 136, x1: 342, y1: 212, id: 2 },
+          ...(showHomeXY ? [{ x0: 214, y0: 136, x1: 342, y1: 212, id: 2 }] : []),
           { x0: 347, y0: 136, x1: 475, y1: 212, id: 3 },
           { x0: 359, y0: 226, x1: 474, y1: 285, id: 4 },
         ],
@@ -2258,8 +2378,9 @@ export const TftScreen: React.FC<TftScreenProps> = ({
       );
       if (key === 0) grblEngine.sendCommand('$HX');
       else if (key === 1) grblEngine.sendCommand('$HY');
-      else if (key === 2) grblEngine.sendCommand('$H=XY');
-      else if (key === 3) grblEngine.sendCommand('$HZ');
+      else if (key === 2 && showHomeXY) {
+        grblEngine.sendCommand(snapshot.controllerFlavor === 'grblHAL' ? '$H' : '$HXY');
+      } else if (key === 3) grblEngine.sendCommand('$HZ');
       else if (key === 4) triggerExitPop();
       return;
     }
@@ -3017,8 +3138,10 @@ export const TftScreen: React.FC<TftScreenProps> = ({
             <button
               type="button"
               onClick={() => {
+                setMainHomePopup(false);
                 grblEngine.sendRealtimeByte(0x18);
                 grblEngine.sendCommand('$X');
+                grblEngine.startBootSequence('Hardware Reset (HW RST)');
                 onResetToMain();
               }}
               className="rounded border border-rose-500/40 bg-rose-950/50 px-2.5 py-0.5 text-[10px] font-semibold text-rose-300 hover:bg-rose-900/70 transition-colors cursor-pointer"
