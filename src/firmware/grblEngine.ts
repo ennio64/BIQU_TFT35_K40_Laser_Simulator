@@ -83,8 +83,11 @@ export class GrblEngine {
     ready: false,
     phase: 'probing',
     detectedFlavor: null,
+    firmwareVersion: null,
     readCount: 0,
-    totalSteps: 1,
+    totalSteps: 9,
+    param30: null,
+    param32: null,
     param22: null,
     param44: null,
     param45: null,
@@ -191,9 +194,9 @@ export class GrblEngine {
       homed: { ...this.homed },
       coolant: { ...this.coolant },
       cabinLight: this.cabinLight,
-      laserOn: this.laserOn,
+      laserOn: this.laserOn && this.state !== 'Hold' && this.state !== 'Door' && this.state !== 'Alarm',
       laserPowerS: this.laserPowerS,
-      feedRate: this.activeFeed,
+      feedRate: this.state === 'Hold' ? 0 : this.activeFeed,
       axisSettings: { ...this.axisSettings },
       controllerFlavor: this.controllerFlavor,
       bootCache: { ...this.bootCache },
@@ -214,107 +217,97 @@ export class GrblEngine {
 
   startBootSequence(reason = 'TFT Boot'): void {
     this.clearBootTimers();
+    const expectedTotal = this.controllerFlavor === 'grblHAL' ? 13 : 9;
     this.bootCache = {
       booting: true,
       ready: false,
       phase: 'probing',
       detectedFlavor: null,
+      firmwareVersion: null,
       readCount: 0,
-      totalSteps: 1,
+      totalSteps: expectedTotal,
+      param30: null,
+      param32: null,
       param22: null,
       param44: null,
       param45: null,
       param46: null,
     };
-    this.pushLog('SYS', `${reason}: probing controller firmware ($I)...`);
+    this.pushLog('SYS', `${reason}: ControllerMonitor querying $110-$112, $130-$132, $30, $32, $I...`);
     this.emit();
 
     if (!this.connected) return;
 
-    this.bootTimers.push(
-      window.setTimeout(() => {
-        if (!this.connected) return;
-        this.sendCommand('$I');
+    const baseQueries = ['$110', '$111', '$112', '$130', '$131', '$132', '$30', '$32', '$I'] as const;
+    const stepMs = 45;
 
-        const detected: ControllerFlavor = this.controllerFlavor;
-        this.bootCache.detectedFlavor = detected;
-
-        if (detected === 'grblHAL') {
-          this.bootCache.phase = 'query_grblhal';
-          this.bootCache.readCount = 0;
-          this.bootCache.totalSteps = 4;
-          this.pushLog('SYS', 'Detected grblHAL: querying $22 and $44-$46 (wait all 4)...');
-          this.emit();
-
-          const queries: Array<{ cmd: '$22' | '$44' | '$45' | '$46'; delay: number; idx: number }> = [
-            { cmd: '$22', delay: 120, idx: 1 },
-            { cmd: '$44', delay: 240, idx: 2 },
-            { cmd: '$45', delay: 360, idx: 3 },
-            { cmd: '$46', delay: 480, idx: 4 },
-          ];
-
-          for (const q of queries) {
-            this.bootTimers.push(
-              window.setTimeout(() => {
-                if (!this.connected) return;
-                this.sendCommand(q.cmd);
-                const val =
-                  q.cmd === '$22'
-                    ? this.axisSettings.homingMask22
-                    : q.cmd === '$44'
-                      ? this.axisSettings.homeCycle44
-                      : q.cmd === '$45'
-                        ? this.axisSettings.homeCycle45
-                        : this.axisSettings.homeCycle46;
-                if (q.cmd === '$22') this.bootCache.param22 = val;
-                else if (q.cmd === '$44') this.bootCache.param44 = val;
-                else if (q.cmd === '$45') this.bootCache.param45 = val;
-                else if (q.cmd === '$46') this.bootCache.param46 = val;
-                this.bootCache.readCount = q.idx;
-                if (q.idx === 4) {
-                  this.bootCache.phase = 'ready';
-                  this.bootCache.booting = false;
-                  this.bootCache.ready = true;
-                  this.pushLog(
-                    'SYS',
-                    `grblHAL boot cache ready: $22=${this.bootCache.param22} $44=${this.bootCache.param44} $45=${this.bootCache.param45} $46=${this.bootCache.param46}`
-                  );
-                }
-                this.emit();
-              }, q.delay)
-            );
+    baseQueries.forEach((cmd, idx) => {
+      this.bootTimers.push(
+        window.setTimeout(() => {
+          if (!this.connected) return;
+          this.sendCommand(cmd);
+          if (cmd === '$30') {
+            this.bootCache.param30 = this.axisSettings.laserMaxS;
+          } else if (cmd === '$32') {
+            this.bootCache.param32 = this.axisSettings.laserMode;
+          } else if (cmd === '$I') {
+            const detected: ControllerFlavor = this.controllerFlavor;
+            this.bootCache.detectedFlavor = detected;
+            this.bootCache.firmwareVersion =
+              detected === 'grblHAL' ? '1.1f.20250101:grblHAL K40' : '3.7f.FluidNC v4.1.1';
           }
-        } else {
-          this.bootCache.phase = 'query_fluidnc';
-          this.bootCache.readCount = 0;
-          this.bootCache.totalSteps = 2;
-          this.pushLog('SYS', 'Detected FluidNC: querying $G & $$ (skipping grblHAL $22/$44-$46)...');
-          this.emit();
+          this.bootCache.readCount = idx + 1;
 
-          const fluidQueries: Array<{ cmd: '$G' | '$$'; delay: number; idx: number }> = [
-            { cmd: '$G', delay: 140, idx: 1 },
-            { cmd: '$$', delay: 280, idx: 2 },
-          ];
+          if (cmd === '$I') {
+            const detected = this.controllerFlavor;
+            if (detected === 'grblHAL') {
+              this.bootCache.phase = 'query_grblhal';
+              this.bootCache.totalSteps = 13;
+              this.pushLog('SYS', 'Detected grblHAL ($I): continuing boot query for $22, $44-$46...');
+              this.emit();
 
-          for (const q of fluidQueries) {
-            this.bootTimers.push(
-              window.setTimeout(() => {
-                if (!this.connected) return;
-                this.sendCommand(q.cmd);
-                this.bootCache.readCount = q.idx;
-                if (q.idx === 2) {
-                  this.bootCache.phase = 'ready';
-                  this.bootCache.booting = false;
-                  this.bootCache.ready = true;
-                  this.pushLog('SYS', 'FluidNC boot sync ready ($HXY enabled)');
-                }
-                this.emit();
-              }, q.delay)
-            );
+              const grblQueries: Array<'$22' | '$44' | '$45' | '$46'> = ['$22', '$44', '$45', '$46'];
+              grblQueries.forEach((gq, gIdx) => {
+                this.bootTimers.push(
+                  window.setTimeout(() => {
+                    if (!this.connected) return;
+                    this.sendCommand(gq);
+                    if (gq === '$22') this.bootCache.param22 = this.axisSettings.homingMask22;
+                    else if (gq === '$44') this.bootCache.param44 = this.axisSettings.homeCycle44;
+                    else if (gq === '$45') this.bootCache.param45 = this.axisSettings.homeCycle45;
+                    else if (gq === '$46') this.bootCache.param46 = this.axisSettings.homeCycle46;
+                    this.bootCache.readCount = 9 + gIdx + 1;
+                    if (gIdx === grblQueries.length - 1) {
+                      this.bootCache.phase = 'ready';
+                      this.bootCache.booting = false;
+                      this.bootCache.ready = true;
+                      this.pushLog(
+                        'SYS',
+                        `grblHAL boot cache ready: $32=${this.bootCache.param32 ? 1 : 0} $22=${this.bootCache.param22} $44=${this.bootCache.param44} $45=${this.bootCache.param45} $46=${this.bootCache.param46}`
+                      );
+                    }
+                    this.emit();
+                  }, (gIdx + 1) * stepMs)
+                );
+              });
+            } else {
+              this.bootCache.phase = 'query_fluidnc';
+              this.bootCache.totalSteps = 9;
+              this.bootCache.phase = 'ready';
+              this.bootCache.booting = false;
+              this.bootCache.ready = true;
+              this.pushLog(
+                'SYS',
+                `FluidNC boot cache ready ($32=${this.bootCache.param32 ? 1 : 0}, skips $22/$44-$46, uses $HXY)`
+              );
+              this.emit();
+            }
+          } else {
+            this.emit();
           }
-        }
-      }, 80)
-    );
+        }, (idx + 1) * stepMs)
+      );
+    });
   }
 
   setControllerFlavor(flavor: ControllerFlavor): void {
@@ -547,8 +540,11 @@ export class GrblEngine {
   private updateStatusReport(): void {
     const m = `${this.mpos.x.toFixed(3)},${this.mpos.y.toFixed(3)},${this.mpos.z.toFixed(3)}`;
     const w = `${this.wco.x.toFixed(3)},${this.wco.y.toFixed(3)},${this.wco.z.toFixed(3)}`;
-    const sOut = this.laserOn ? Math.round(this.laserPowerS) : 0;
-    this.lastStatusReport = `<${this.state}|MPos:${m}|FS:${Math.round(this.activeFeed)},${sOut}|WCO:${w}>`;
+    const laserEmitting =
+      this.laserOn && this.state !== 'Hold' && this.state !== 'Door' && this.state !== 'Alarm';
+    const feedOut = this.state === 'Hold' ? 0 : Math.round(this.activeFeed);
+    const sOut = laserEmitting ? Math.round(this.laserPowerS) : 0;
+    this.lastStatusReport = `<${this.state}|MPos:${m}|FS:${feedOut},${sOut}|WCO:${w}>`;
     this.lastStatusAt = Date.now();
   }
 
@@ -705,18 +701,46 @@ export class GrblEngine {
       return;
     }
 
-    const laserModeMatch = upper.match(/^\$32(?:=(\d+))?$/);
-    if (laserModeMatch) {
-      if (laserModeMatch[1] !== undefined) {
-        const val = Number(laserModeMatch[1]);
-        if (val !== 0 && val !== 1) {
-          this.pushLog('RX', 'error:3 (Invalid $32 value, expected 0 or 1)');
-          this.emit();
-          return;
-        }
-        this.axisSettings.laserMode = val === 1;
+    const commonParamMatch = upper.match(/^\$(30|32|110|111|112|130|131|132)(?:=(\d+(?:\.\d+)?))?$/);
+    if (commonParamMatch) {
+      const p = Number(commonParamMatch[1]) as 30 | 32 | 110 | 111 | 112 | 130 | 131 | 132;
+      if (commonParamMatch[2] !== undefined) {
+        const val = Number(commonParamMatch[2]);
+        if (p === 32) {
+          if (val !== 0 && val !== 1) {
+            this.pushLog('RX', 'error:3 (Invalid $32 value, expected 0 or 1)');
+            this.emit();
+            return;
+          }
+          this.axisSettings.laserMode = val === 1;
+          if (this.bootCache.ready) this.bootCache.param32 = this.axisSettings.laserMode;
+        } else if (p === 30) {
+          this.axisSettings.laserMaxS = Math.max(1, val);
+          if (this.bootCache.ready) this.bootCache.param30 = this.axisSettings.laserMaxS;
+        } else if (p === 110) this.axisSettings.maxFeedX = Math.max(10, val);
+        else if (p === 111) this.axisSettings.maxFeedY = Math.max(10, val);
+        else if (p === 112) this.axisSettings.maxFeedZ = Math.max(10, val);
+        else if (p === 130) this.axisSettings.maxTravelX = Math.max(10, val);
+        else if (p === 131) this.axisSettings.maxTravelY = Math.max(10, val);
+        else if (p === 132) this.axisSettings.maxTravelZ = Math.max(1, val);
       } else {
-        this.pushLog('RX', `$32=${this.axisSettings.laserMode ? 1 : 0}`);
+        const val =
+          p === 30
+            ? this.axisSettings.laserMaxS
+            : p === 32
+              ? this.axisSettings.laserMode ? 1 : 0
+              : p === 110
+                ? this.axisSettings.maxFeedX
+                : p === 111
+                  ? this.axisSettings.maxFeedY
+                  : p === 112
+                    ? this.axisSettings.maxFeedZ
+                    : p === 130
+                      ? this.axisSettings.maxTravelX
+                      : p === 131
+                        ? this.axisSettings.maxTravelY
+                        : this.axisSettings.maxTravelZ;
+        this.pushLog('RX', `$${p}=${val}`);
       }
       this.pushLog('RX', 'ok');
       this.emit();

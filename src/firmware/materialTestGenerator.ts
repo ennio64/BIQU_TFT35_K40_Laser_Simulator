@@ -103,8 +103,8 @@ export function generateFrameGcodeLines(cfg: MaterialTestSettings): string[] {
   ];
 }
 
-// Minimal 5x7 stroke segments for numeric labels on Material Test grid
-const DIGIT_STROKES: Record<string, Array<[number, number, number, number]>> = {
+// Minimal 5x7 stroke segments for axis labels and title on Material Test card
+const GLYPH_STROKES: Record<string, Array<[number, number, number, number]>> = {
   '0': [[0,0,1,0],[1,0,1,1],[1,1,0,1],[0,1,0,0]],
   '1': [[0.5,0,0.5,1]],
   '2': [[0,1,1,1],[1,1,1,0.5],[1,0.5,0,0.5],[0,0.5,0,0],[0,0,1,0]],
@@ -116,6 +116,20 @@ const DIGIT_STROKES: Record<string, Array<[number, number, number, number]>> = {
   '8': [[0,0,1,0],[1,0,1,1],[1,1,0,1],[0,1,0,0],[0,0.5,1,0.5]],
   '9': [[0,0,1,0],[1,0,1,1],[1,1,0,1],[0,1,0,0.5],[0,0.5,1,0.5]],
   '%': [[0,0,1,1],[0,1,0.2,1],[0.8,0,1,0]],
+  'A': [[0,0,0.5,1],[0.5,1,1,0],[0.2,0.4,0.8,0.4]],
+  'C': [[1,1,0,1],[0,1,0,0],[0,0,1,0]],
+  'E': [[1,1,0,1],[0,1,0,0],[0,0,1,0],[0,0.5,0.8,0.5]],
+  'G': [[1,1,0,1],[0,1,0,0],[0,0,1,0],[1,0,1,0.5],[0.5,0.5,1,0.5]],
+  'I': [[0.5,0,0.5,1],[0.2,1,0.8,1],[0.2,0,0.8,0]],
+  'L': [[0,1,0,0],[0,0,1,0]],
+  'M': [[0,0,0,1],[0,1,0.5,0.4],[0.5,0.4,1,1],[1,1,1,0]],
+  'N': [[0,0,0,1],[0,1,1,0],[1,0,1,1]],
+  'R': [[0,0,0,1],[0,1,1,1],[1,1,1,0.5],[1,0.5,0,0.5],[0.3,0.5,1,0]],
+  'S': [[1,1,0,1],[0,1,0,0.5],[0,0.5,1,0.5],[1,0.5,1,0],[1,0,0,0]],
+  'T': [[0,1,1,1],[0.5,1,0.5,0]],
+  'U': [[0,1,0,0],[0,0,1,0],[1,0,1,1]],
+  'V': [[0,1,0.5,0],[0.5,0,1,1]],
+  'X': [[0,0,1,1],[0,1,1,0]],
 };
 
 function appendVectorTextLines(
@@ -129,8 +143,8 @@ function appendVectorTextLines(
   powerS: number
 ): void {
   let cursorX = startX;
-  for (const ch of text) {
-    const strokes = DIGIT_STROKES[ch];
+  for (const ch of text.toUpperCase()) {
+    const strokes = GLYPH_STROKES[ch];
     if (strokes) {
       for (const [x0, y0, x1, y1] of strokes) {
         const px0 = (cursorX + x0 * charW).toFixed(2);
@@ -143,7 +157,7 @@ function appendVectorTextLines(
         out.push(`G1 X${px1} Y${py1} F${feed}`);
       }
     }
-    cursorX += charW * 1.4;
+    cursorX += ch === ' ' ? charW * 0.9 : charW * 1.4;
   }
 }
 
@@ -161,7 +175,7 @@ export function generateMaterialTestGcodeLines(
 
   const marginLeft = 16;
   const marginBottom = 12;
-  const marginTop = 6;
+  const marginTop = Math.min(8, Math.max(5, cfg.heightMm * 0.12));
   const marginRight = 4;
 
   const gridW = Math.max(10, cfg.widthMm - marginLeft - marginRight);
@@ -174,6 +188,15 @@ export function generateMaterialTestGcodeLines(
   const padY = (slotH - boxH) / 2;
 
   const textS = Math.round((cfg.powerText / 100) * laserMaxS);
+
+  // Top title centered above grid inside perimeter (M4)
+  const titleText = `${cfg.engraveMode ? 'ENGRAVE' : 'CUT'} ${n}X${n} ${Math.round(cfg.widthMm)}X${Math.round(cfg.heightMm)}`;
+  const titleCharW = Math.min(1.6, Math.max(0.9, (gridW * 0.7) / (titleText.length * 1.4)));
+  const titleCharH = Math.min(3.0, marginTop * 0.45);
+  const titleTotalW = titleText.length * titleCharW * 1.35;
+  const titleX = marginLeft + Math.max(0, (gridW - titleTotalW) / 2);
+  const titleY = cfg.heightMm - marginTop * 0.65;
+  appendVectorTextLines(out, titleText, titleX, titleY, titleCharW, titleCharH, cfg.textSpeed, textS);
 
   // Column speed labels along bottom
   for (let col = 0; col < n; col++) {

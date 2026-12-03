@@ -49,8 +49,11 @@ export interface BootParamCache {
   ready: boolean;
   phase: BootPhase;
   detectedFlavor: ControllerFlavor | null;
+  firmwareVersion: string | null;
   readCount: number;
   totalSteps: number;
+  param30: number | null;
+  param32: boolean | null;
   param22: number | null;
   param44: number | null;
   param45: number | null;

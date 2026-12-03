@@ -504,8 +504,8 @@ export const ControllerBench: React.FC<ControllerBenchProps> = ({
                 </div>
               ) : (
                 <div className="border-t border-slate-800/80 pt-1.5 text-[11px] text-slate-400">
-                  Auto-detected via <span className="font-mono text-cyan-300">$I</span>: FluidNC boot queries{' '}
-                  <span className="font-mono text-cyan-300">$G / $$</span> (skips{' '}
+                  Auto-detected via <span className="font-mono text-cyan-300">$I</span>: Boot queries{' '}
+                  <span className="font-mono text-cyan-300">$110–$132, $30, $32, $I</span> (skips{' '}
                   <span className="font-mono">$22, $44–$46</span>) and <span className="font-mono text-cyan-300">HOME XY</span> sends{' '}
                   <span className="font-mono text-cyan-300">$HXY</span>.
                 </div>
@@ -516,7 +516,7 @@ export const ControllerBench: React.FC<ControllerBenchProps> = ({
                   <span>
                     TFT Boot Cache:{' '}
                     {snapshot.bootCache.ready
-                      ? `$22=${snapshot.bootCache.param22} $44=${snapshot.bootCache.param44} $45=${snapshot.bootCache.param45} $46=${snapshot.bootCache.param46}`
+                      ? `$32=${snapshot.bootCache.param32 ? 1 : 0} $22=${snapshot.bootCache.param22} $44=${snapshot.bootCache.param44} $45=${snapshot.bootCache.param45} $46=${snapshot.bootCache.param46}`
                       : `Reading (${snapshot.bootCache.readCount}/${snapshot.bootCache.totalSteps})...`}
                   </span>
                   <span>Auto-detected via $I · No auto-write</span>
