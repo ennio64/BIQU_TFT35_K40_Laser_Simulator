@@ -694,16 +694,10 @@ export interface AnalyzedGcode {
   totalLines: number;
   motionCount: number;
   hasLaserCommands: boolean;
-  /** Active laser/cut bounding box used for FRAME and job dimensions */
   minX: number;
   maxX: number;
   minY: number;
   maxY: number;
-  /** Full toolpath bounding box including G0 rapid travel for viewport fitting */
-  viewMinX: number;
-  viewMaxX: number;
-  viewMinY: number;
-  viewMaxY: number;
   previewPoints: Array<{ x: number; y: number }>;
   previewSegments: PreviewSegment[];
   lines: string[];
@@ -731,35 +725,18 @@ export function stripGcodeComments(line: string): string {
 export function analyzeGcodeFile(content: string): AnalyzedGcode | null {
   const rawLines = content.split(/\r?\n/);
   const lines: string[] = [];
-  let hasExplicitS = false;
-  for (const raw of rawLines) {
-    const line = stripGcodeComments(raw);
-    if (!line || line.startsWith('%')) continue;
-    lines.push(line);
-    if (/\bS\d/i.test(line)) hasExplicitS = true;
-  }
-  if (lines.length === 0) return null;
-
   let absolute = true;
   let unitScale = 1.0;
   let motionMode = -1;
   let spindleEnabled = false;
-  let spindleS: number | null = hasExplicitS ? 0 : null;
+  let spindleS: number | null = null;
   let x = 0;
   let y = 0;
-
-  let viewBoundsSet = false;
-  let viewMinX = 0;
-  let viewMaxX = 0;
-  let viewMinY = 0;
-  let viewMaxY = 0;
-
-  let frameBoundsSet = false;
-  let frameMinX = 0;
-  let frameMaxX = 0;
-  let frameMinY = 0;
-  let frameMaxY = 0;
-
+  let boundsSet = false;
+  let minX = 0;
+  let maxX = 0;
+  let minY = 0;
+  let maxY = 0;
   let motionCount = 0;
   let hasLaserCommands = false;
   const allSegments: Array<{
@@ -771,44 +748,11 @@ export function analyzeGcodeFile(content: string): AnalyzedGcode | null {
     laserOn: boolean;
   }> = [];
 
-  const recordSegment = (
-    px: number,
-    py: number,
-    nx: number,
-    ny: number,
-    mode: number,
-    laserOn: boolean,
-    countAsMotion: boolean
-  ) => {
-    if (Math.abs(nx - px) <= 0.0001 && Math.abs(ny - py) <= 0.0001) return;
-    if (!viewBoundsSet) {
-      viewMinX = viewMaxX = px;
-      viewMinY = viewMaxY = py;
-      viewBoundsSet = true;
-    }
-    viewMinX = Math.min(viewMinX, px, nx);
-    viewMaxX = Math.max(viewMaxX, px, nx);
-    viewMinY = Math.min(viewMinY, py, ny);
-    viewMaxY = Math.max(viewMaxY, py, ny);
+  for (const raw of rawLines) {
+    const line = stripGcodeComments(raw);
+    if (!line || line.startsWith('%')) continue;
+    lines.push(line);
 
-    const isWorkMove = mode >= 1 && (hasLaserCommands ? laserOn : true);
-    if (isWorkMove) {
-      if (!frameBoundsSet) {
-        frameMinX = frameMaxX = px;
-        frameMinY = frameMaxY = py;
-        frameBoundsSet = true;
-      }
-      frameMinX = Math.min(frameMinX, px, nx);
-      frameMaxX = Math.max(frameMaxX, px, nx);
-      frameMinY = Math.min(frameMinY, py, ny);
-      frameMaxY = Math.max(frameMaxY, py, ny);
-    }
-
-    allSegments.push({ px, py, x: nx, y: ny, motionMode: mode, laserOn });
-    if (countAsMotion) motionCount++;
-  };
-
-  for (const line of lines) {
     if (/\bM0?[34]\b/i.test(line)) {
       hasLaserCommands = true;
     }
@@ -816,15 +760,9 @@ export function analyzeGcodeFile(content: string): AnalyzedGcode | null {
     const tokens = line.match(/[A-Za-z][-+]?\d*\.?\d+/g) ?? [];
     let hasX = false;
     let hasY = false;
-    let hasI = false;
-    let hasJ = false;
-    let hasR = false;
     let g92 = false;
     let newX = x;
     let newY = y;
-    let arcI = 0;
-    let arcJ = 0;
-    let arcR = 0;
 
     for (const tok of tokens) {
       const letter = tok[0].toUpperCase();
@@ -846,6 +784,7 @@ export function analyzeGcodeFile(content: string): AnalyzedGcode | null {
           hasLaserCommands = true;
         } else if (Math.abs(val - 5) < 0.001) {
           spindleEnabled = false;
+          spindleS = 0;
         }
       } else if (letter === 'S') {
         spindleS = val;
@@ -856,114 +795,43 @@ export function analyzeGcodeFile(content: string): AnalyzedGcode | null {
       } else if (letter === 'Y') {
         newY = val * unitScale;
         hasY = true;
-      } else if (letter === 'I') {
-        arcI = val * unitScale;
-        hasI = true;
-      } else if (letter === 'J') {
-        arcJ = val * unitScale;
-        hasJ = true;
-      } else if (letter === 'R') {
-        arcR = val * unitScale;
-        hasR = true;
       }
     }
 
-    if (hasX || hasY || ((motionMode === 2 || motionMode === 3) && (hasI || hasJ))) {
+    if (hasX || hasY) {
       let targetX = hasX ? newX : x;
       let targetY = hasY ? newY : y;
       if (!g92 && !absolute) {
         targetX = x + (hasX ? newX : 0);
         targetY = y + (hasY ? newY : 0);
       }
-
       if (!g92 && motionMode >= 0) {
-        const laserOn = spindleEnabled && (spindleS === null || spindleS > 0);
-        if ((motionMode === 2 || motionMode === 3) && (hasI || hasJ || hasR)) {
-          const cw = motionMode === 2;
-          let cx = x + arcI;
-          let cy = y + arcJ;
-          let radius = Math.hypot(arcI, arcJ);
-
-          if (!hasI && !hasJ && hasR && Math.abs(arcR) > 0.0001) {
-            const dx = targetX - x;
-            const dy = targetY - y;
-            const d = Math.hypot(dx, dy);
-            const rAbs = Math.abs(arcR);
-            if (d > 0.0001 && d <= rAbs * 2 + 0.001) {
-              const h = Math.sqrt(Math.max(0, rAbs * rAbs - (d * d) / 4));
-              const mx = (x + targetX) / 2;
-              const my = (y + targetY) / 2;
-              const ux = -dy / d;
-              const uy = dx / d;
-              const sign = (cw ? -1 : 1) * (arcR < 0 ? -1 : 1);
-              cx = mx + sign * h * ux;
-              cy = my + sign * h * uy;
-              radius = rAbs;
-            }
+        const isMotion = Math.abs(targetX - x) > 0.0001 || Math.abs(targetY - y) > 0.0001;
+        if (isMotion) {
+          if (!boundsSet) {
+            minX = maxX = x;
+            minY = maxY = y;
+            boundsSet = true;
           }
-
-          if (radius > 0.0001) {
-            const a0 = Math.atan2(y - cy, x - cx);
-            const a1 = Math.atan2(targetY - cy, targetX - cx);
-            let sweep = a1 - a0;
-            if (cw) {
-              while (sweep >= 0) sweep -= Math.PI * 2;
-              if (Math.abs(targetX - x) < 0.0001 && Math.abs(targetY - y) < 0.0001) {
-                sweep = -Math.PI * 2;
-              }
-            } else {
-              while (sweep <= 0) sweep += Math.PI * 2;
-              if (Math.abs(targetX - x) < 0.0001 && Math.abs(targetY - y) < 0.0001) {
-                sweep = Math.PI * 2;
-              }
-            }
-            const steps = Math.max(8, Math.min(48, Math.ceil((Math.abs(sweep) * 24) / Math.PI)));
-            let px = x;
-            let py = y;
-            for (let s = 1; s <= steps; s++) {
-              const a = a0 + (sweep * s) / steps;
-              const nx = s === steps ? targetX : cx + radius * Math.cos(a);
-              const ny = s === steps ? targetY : cy + radius * Math.sin(a);
-              recordSegment(px, py, nx, ny, motionMode, laserOn, s === 1);
-              px = nx;
-              py = ny;
-            }
-          } else {
-            recordSegment(x, y, targetX, targetY, motionMode, laserOn, true);
-          }
-        } else {
-          recordSegment(x, y, targetX, targetY, motionMode, laserOn, true);
+          minX = Math.min(minX, x, targetX);
+          maxX = Math.max(maxX, x, targetX);
+          minY = Math.min(minY, y, targetY);
+          maxY = Math.max(maxY, y, targetY);
+          const laserOn = spindleEnabled && (spindleS === null || spindleS > 0);
+          allSegments.push({ px: x, py: y, x: targetX, y: targetY, motionMode, laserOn });
+          motionCount++;
         }
       }
-
       x = targetX;
       y = targetY;
     }
   }
 
-  // Re-evaluate frame bounds cleanly after complete hasLaserCommands knowledge
-  frameBoundsSet = false;
-  frameMinX = frameMaxX = viewMinX;
-  frameMinY = frameMaxY = viewMinY;
+  if (lines.length === 0) return null;
 
   const previewPoints: Array<{ x: number; y: number }> = [];
   const previewSegments: PreviewSegment[] = [];
   if (allSegments.length > 0) {
-    for (const seg of allSegments) {
-      const isCut = seg.motionMode >= 1 && (hasLaserCommands ? seg.laserOn : true);
-      if (isCut) {
-        if (!frameBoundsSet) {
-          frameMinX = frameMaxX = seg.px;
-          frameMinY = frameMaxY = seg.py;
-          frameBoundsSet = true;
-        }
-        frameMinX = Math.min(frameMinX, seg.px, seg.x);
-        frameMaxX = Math.max(frameMaxX, seg.px, seg.x);
-        frameMinY = Math.min(frameMinY, seg.py, seg.y);
-        frameMaxY = Math.max(frameMaxY, seg.py, seg.y);
-      }
-    }
-
     const maxPts = 96;
     const stride = Math.max(1, Math.ceil(allSegments.length / (maxPts - 1)));
     previewPoints.push({ x: allSegments[0].px, y: allSegments[0].py });
@@ -975,96 +843,29 @@ export function analyzeGcodeFile(content: string): AnalyzedGcode | null {
       }
     }
 
-    const maxSegs = 12000;
-    if (allSegments.length <= maxSegs) {
-      for (const seg of allSegments) {
-        const isCut = seg.motionMode >= 1 && (hasLaserCommands ? seg.laserOn : true);
-        previewSegments.push({
-          x0: seg.px,
-          y0: seg.py,
-          x1: seg.x,
-          y1: seg.y,
-          isCut,
-        });
-      }
-    } else {
-      let curStartX = allSegments[0].px;
-      let curStartY = allSegments[0].py;
-      let curEndX = allSegments[0].x;
-      let curEndY = allSegments[0].y;
-      let curIsCut = allSegments[0].motionMode >= 1 && (hasLaserCommands ? allSegments[0].laserOn : true);
-
-      for (let i = 1; i < allSegments.length; i++) {
-        const seg = allSegments[i];
-        const isCut = seg.motionMode >= 1 && (hasLaserCommands ? seg.laserOn : true);
-        const continuous = Math.abs(seg.px - curEndX) < 0.001 && Math.abs(seg.py - curEndY) < 0.001;
-        const dx1 = curEndX - curStartX;
-        const dy1 = curEndY - curStartY;
-        const dx2 = seg.x - curEndX;
-        const dy2 = seg.y - curEndY;
-        const len1 = Math.hypot(dx1, dy1);
-        const len2 = Math.hypot(dx2, dy2);
-        const collinear =
-          len1 > 0.0001 &&
-          len2 > 0.0001 &&
-          (dx1 * dx2 + dy1 * dy2) / (len1 * len2) > 0.999;
-
-        if (isCut === curIsCut && continuous && collinear) {
-          curEndX = seg.x;
-          curEndY = seg.y;
-        } else {
-          previewSegments.push({
-            x0: curStartX,
-            y0: curStartY,
-            x1: curEndX,
-            y1: curEndY,
-            isCut: curIsCut,
-          });
-          curStartX = seg.px;
-          curStartY = seg.py;
-          curEndX = seg.x;
-          curEndY = seg.y;
-          curIsCut = isCut;
-        }
-      }
+    const maxSegs = 1500;
+    const segStride = Math.max(1, Math.ceil(allSegments.length / maxSegs));
+    for (let i = 0; i < allSegments.length; i += segStride) {
+      const seg = allSegments[i];
+      const isCut = seg.motionMode >= 1 && (hasLaserCommands ? seg.laserOn : true);
       previewSegments.push({
-        x0: curStartX,
-        y0: curStartY,
-        x1: curEndX,
-        y1: curEndY,
-        isCut: curIsCut,
+        x0: seg.px,
+        y0: seg.py,
+        x1: seg.x,
+        y1: seg.y,
+        isCut,
       });
-
-      if (previewSegments.length > maxSegs) {
-        const step = Math.ceil(previewSegments.length / maxSegs);
-        const filtered: PreviewSegment[] = [];
-        for (let i = 0; i < previewSegments.length; i += step) {
-          filtered.push(previewSegments[i]);
-        }
-        previewSegments.splice(0, previewSegments.length, ...filtered);
-      }
     }
-  }
-
-  if (!frameBoundsSet) {
-    frameMinX = viewMinX;
-    frameMaxX = viewMaxX;
-    frameMinY = viewMinY;
-    frameMaxY = viewMaxY;
   }
 
   return {
     totalLines: lines.length,
     motionCount,
     hasLaserCommands,
-    minX: frameMinX,
-    maxX: frameMaxX,
-    minY: frameMinY,
-    maxY: frameMaxY,
-    viewMinX,
-    viewMaxX,
-    viewMinY,
-    viewMaxY,
+    minX,
+    maxX,
+    minY,
+    maxY,
     previewPoints,
     previewSegments,
     lines,

@@ -194,9 +194,9 @@ export class GrblEngine {
       homed: { ...this.homed },
       coolant: { ...this.coolant },
       cabinLight: this.cabinLight,
-      laserOn: this.laserOn && this.state !== 'Hold' && this.state !== 'Door' && this.state !== 'Alarm',
+      laserOn: this.laserOn,
       laserPowerS: this.laserPowerS,
-      feedRate: this.state === 'Hold' ? 0 : this.activeFeed,
+      feedRate: this.activeFeed,
       axisSettings: { ...this.axisSettings },
       controllerFlavor: this.controllerFlavor,
       bootCache: { ...this.bootCache },
@@ -540,11 +540,8 @@ export class GrblEngine {
   private updateStatusReport(): void {
     const m = `${this.mpos.x.toFixed(3)},${this.mpos.y.toFixed(3)},${this.mpos.z.toFixed(3)}`;
     const w = `${this.wco.x.toFixed(3)},${this.wco.y.toFixed(3)},${this.wco.z.toFixed(3)}`;
-    const laserEmitting =
-      this.laserOn && this.state !== 'Hold' && this.state !== 'Door' && this.state !== 'Alarm';
-    const feedOut = this.state === 'Hold' ? 0 : Math.round(this.activeFeed);
-    const sOut = laserEmitting ? Math.round(this.laserPowerS) : 0;
-    this.lastStatusReport = `<${this.state}|MPos:${m}|FS:${feedOut},${sOut}|WCO:${w}>`;
+    const sOut = this.laserOn ? Math.round(this.laserPowerS) : 0;
+    this.lastStatusReport = `<${this.state}|MPos:${m}|FS:${Math.round(this.activeFeed)},${sOut}|WCO:${w}>`;
     this.lastStatusAt = Date.now();
   }
 

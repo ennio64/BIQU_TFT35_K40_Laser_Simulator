@@ -204,8 +204,6 @@ export const TftScreen: React.FC<TftScreenProps> = ({
     'browser' | 'preview' | 'confirm' | 'running' | 'abortConfirm' | 'result'
   >('browser');
   const [jobPageOffset, setJobPageOffset] = useState<number>(0);
-  const [jobFramePending, setJobFramePending] = useState<boolean>(false);
-  const [jobFrameInfo, setJobFrameInfo] = useState<boolean>(false);
 
   // Exit button yellow highlight timer
   const [exitYellow, setExitYellow] = useState<boolean>(false);
@@ -233,8 +231,6 @@ export const TftScreen: React.FC<TftScreenProps> = ({
     if (navigationSignal) {
       setMatModal({ kind: 'none' });
       setFramePendingInfo(false);
-      setJobFramePending(false);
-      setJobFrameInfo(false);
       setJobStage('browser');
       setCalibStep(0);
       setFocusResetConfirm('none');
@@ -249,10 +245,6 @@ export const TftScreen: React.FC<TftScreenProps> = ({
     if (currentScreen !== 'materialTest' && framePendingInfo) {
       setFramePendingInfo(false);
     }
-    if ((currentScreen !== 'job' || jobStage !== 'preview') && (jobFramePending || jobFrameInfo)) {
-      setJobFramePending(false);
-      setJobFrameInfo(false);
-    }
     if (currentScreen !== 'advancedSetup' && focusResetConfirm !== 'none') {
       setFocusResetConfirm('none');
     }
@@ -262,16 +254,7 @@ export const TftScreen: React.FC<TftScreenProps> = ({
     if (currentScreen === 'job' && jobStage === 'browser') {
       setJobPageOffset(0);
     }
-  }, [
-    currentScreen,
-    focusData.materialThicknessMm,
-    jobStage,
-    focusResetConfirm,
-    mainWarningPopup,
-    framePendingInfo,
-    jobFramePending,
-    jobFrameInfo,
-  ]);
+  }, [currentScreen, focusData.materialThicknessMm, jobStage, focusResetConfirm, mainWarningPopup, framePendingInfo]);
 
   // Keep Material Test monitor synced with job completion/abort
   useEffect(() => {
@@ -319,28 +302,6 @@ export const TftScreen: React.FC<TftScreenProps> = ({
     }, 2500);
     return () => window.clearTimeout(timer);
   }, [currentScreen, matModal]);
-
-  // Automatically show blue INFO popup when JOB PREVIEW FRAME finishes
-  useEffect(() => {
-    if (!jobFramePending) return;
-    if (currentScreen !== 'job' || jobStage !== 'preview' || !snapshot.connected || snapshot.state === 'Alarm') {
-      setJobFramePending(false);
-      return;
-    }
-    if (!grblEngine.isBusy() && !snapshot.busy && snapshot.state === 'Idle') {
-      setJobFramePending(false);
-      setJobFrameInfo(true);
-    }
-  }, [jobFramePending, currentScreen, jobStage, snapshot.connected, snapshot.state, snapshot.busy]);
-
-  // Auto-close JOB PREVIEW FRAME COMPLETE popup after 2.5s
-  useEffect(() => {
-    if (!jobFrameInfo || currentScreen !== 'job' || jobStage !== 'preview') return;
-    const timer = window.setTimeout(() => {
-      setJobFrameInfo(false);
-    }, 2500);
-    return () => window.clearTimeout(timer);
-  }, [jobFrameInfo, currentScreen, jobStage]);
 
   // Check laser 2-second hold trigger
   useEffect(() => {
@@ -1020,85 +981,7 @@ export const TftScreen: React.FC<TftScreenProps> = ({
           ctx.fillRect(20, 167 + 49, fillW, 9);
         }
 
-        const isHold = jobProgress.paused || snapshot.state === 'Hold';
-        drawAlphaCentered(
-          ctx,
-          15,
-          193 + 49,
-          271,
-          36,
-          isHold ? 'HOLD / PAUSED' : matModal.eventText,
-          isHold ? '#FFD24C' : '#00FFFF',
-          2
-        );
-
-        // HOLD / CYCLE START button directly above ABORT JOB (x=318..463, y=213..241)
-        {
-          const bx = 318;
-          const by = 213;
-          const bw = 145;
-          const bh = 28;
-          const r = 5;
-          ctx.save();
-          ctx.beginPath();
-          ctx.moveTo(bx + r, by);
-          ctx.lineTo(bx + bw - r, by);
-          ctx.quadraticCurveTo(bx + bw, by, bx + bw, by + r);
-          ctx.lineTo(bx + bw, by + bh - r);
-          ctx.quadraticCurveTo(bx + bw, by + bh, bx + bw - r, by + bh);
-          ctx.lineTo(bx + r, by + bh);
-          ctx.quadraticCurveTo(bx, by + bh, bx, by + bh - r);
-          ctx.lineTo(bx, by + r);
-          ctx.quadraticCurveTo(bx, by, bx + r, by);
-          ctx.closePath();
-
-          const grad = ctx.createLinearGradient(bx, by, bx, by + bh);
-          if (isHold) {
-            grad.addColorStop(0, '#18A33A');
-            grad.addColorStop(0.5, '#0C6B21');
-            grad.addColorStop(1, '#04360E');
-          } else {
-            grad.addColorStop(0, '#D48A00');
-            grad.addColorStop(0.5, '#8F5700');
-            grad.addColorStop(1, '#472800');
-          }
-          ctx.fillStyle = grad;
-          ctx.fill();
-
-          // Top glass highlight
-          ctx.fillStyle = 'rgba(255, 255, 255, 0.14)';
-          ctx.fillRect(bx + 3, by + 2, bw - 6, 10);
-
-          ctx.strokeStyle =
-            matPressedBtn === 'hold'
-              ? '#FFFFFF'
-              : isHold
-                ? '#2CFF5A'
-                : '#FFD24C';
-          ctx.lineWidth = matPressedBtn === 'hold' ? 2 : 1.5;
-          ctx.stroke();
-
-          const cy = by + bh / 2;
-          if (isHold) {
-            // Play triangle icon + CYCLE START
-            ctx.fillStyle = '#FFFFFF';
-            ctx.beginPath();
-            ctx.moveTo(bx + 15, cy - 6);
-            ctx.lineTo(bx + 26, cy);
-            ctx.lineTo(bx + 15, cy + 6);
-            ctx.closePath();
-            ctx.fill();
-            drawFirmwareText(ctx, bx + 35, by + 8, 'CYCLE START', '#FFFFFF', 12);
-          } else {
-            // Pause double-bar icon + HOLD
-            ctx.fillStyle = '#FFFFFF';
-            ctx.fillRect(bx + 24, cy - 6, 4, 12);
-            ctx.fillRect(bx + 32, cy - 6, 4, 12);
-            drawFirmwareText(ctx, bx + 54, by + 7, 'HOLD', '#FFFFFF', 13);
-          }
-          ctx.restore();
-        }
-
+        drawAlphaCentered(ctx, 15, 193 + 49, 271, 36, matModal.eventText, '#00FFFF', 2);
         if (matPressedBtn === 'abort') {
           ctx.strokeStyle = '#FF0000';
           ctx.lineWidth = 2;
@@ -1117,20 +1000,7 @@ export const TftScreen: React.FC<TftScreenProps> = ({
       const gridW = 250;
       const gridH = 146;
 
-      // Card top header/title inside test perimeter above grid
-      ctx.save();
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'top';
-      ctx.font = 'bold 12px "JetBrains Mono", "Fira Code", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace';
-      ctx.fillStyle = materialSettings.engraveMode ? '#FFD24C' : '#00E5FF';
-      ctx.fillText(
-        `${materialSettings.engraveMode ? 'ENGRAVE' : 'CUT'} ${n}x${n} · ${Math.round(materialSettings.widthMm)}x${Math.round(materialSettings.heightMm)} mm`,
-        gridX + gridW / 2,
-        54
-      );
-      ctx.restore();
-
-      drawBmp(ctx, '09_I_Speed.bmp', 7, 100, 11, 96);
+      drawBmp(ctx, '09_I_Speed.bmp', 3, 100, 11, 96);
       for (let r = 0; r < n; r++) {
         for (let c = 0; c < n; c++) {
           const x0 = gridX + Math.floor((c * gridW) / n) + 1;
@@ -1157,7 +1027,7 @@ export const TftScreen: React.FC<TftScreenProps> = ({
         );
         const y0 = gridY + Math.floor((r * gridH) / n);
         const y1 = gridY + Math.floor(((r + 1) * gridH) / n);
-        drawSegmentTextCentered(ctx, 18, y0, 48, y1 - y0, String(val), 14, '#FFFFFF', true, false);
+        drawSegmentTextCentered(ctx, 14, y0, 50, y1 - y0, String(val), 14, '#FFFFFF', true, false);
       }
 
       // Power horizontal labels (fixed-height 14px 7-segment)
@@ -1172,32 +1042,6 @@ export const TftScreen: React.FC<TftScreenProps> = ({
       }
       drawBmp(ctx, '09_I_Power.bmp', 147, 242, 96, 18);
       drawBmp(ctx, '09_T_Title.bmp', 7, 263, 158, 25);
-
-      // Material Test FRAME perimeter encloses Top Title + Speed/Power Scales + Matrix Grid
-      {
-        const fx = 4;
-        const fy = 48;
-        const fw = 322;
-        const fh = 214;
-        const tick = 8;
-        ctx.save();
-        if (framePendingInfo) {
-          ctx.strokeStyle = '#FFC233';
-          ctx.lineWidth = 1.6;
-          ctx.setLineDash([5, 3]);
-          ctx.strokeRect(fx, fy, fw, fh);
-          ctx.setLineDash([]);
-        }
-        ctx.strokeStyle = framePendingInfo ? '#FFE07A' : 'rgba(255, 194, 51, 0.72)';
-        ctx.lineWidth = framePendingInfo ? 1.8 : 1.3;
-        ctx.beginPath();
-        ctx.moveTo(fx, fy + tick); ctx.lineTo(fx, fy); ctx.lineTo(fx + tick, fy);
-        ctx.moveTo(fx + fw - tick, fy); ctx.lineTo(fx + fw, fy); ctx.lineTo(fx + fw, fy + tick);
-        ctx.moveTo(fx + fw, fy + fh - tick); ctx.lineTo(fx + fw, fy + fh); ctx.lineTo(fx + fw - tick, fy + fh);
-        ctx.moveTo(fx + tick, fy + fh); ctx.lineTo(fx, fy + fh); ctx.lineTo(fx, fy + fh - tick);
-        ctx.stroke();
-        ctx.restore();
-      }
 
       // Slim 34px operational buttons aligned with SPEED grid top (y=76), centered around START JOB with 18px equidistant gaps
       const drawMatSlimBtn = (
@@ -1240,12 +1084,11 @@ export const TftScreen: React.FC<TftScreenProps> = ({
 
         const cy = y + h / 2;
         if (kind === 'frame') {
-          const isFraming = label.startsWith('FRAMING');
-          const ix = isFraming ? x + 9 : x + 13;
-          const s = isFraming ? 13 : 15;
-          const iy = cy - s / 2;
-          const arm = isFraming ? 4 : 4.5;
-          ctx.strokeStyle = isFraming ? '#FFE07A' : '#FFC233';
+          const ix = x + 13;
+          const iy = cy - 7.5;
+          const s = 15;
+          const arm = 4.5;
+          ctx.strokeStyle = '#FFC233';
           ctx.lineWidth = 2.1;
           ctx.beginPath();
           ctx.moveTo(ix, iy + arm); ctx.lineTo(ix, iy); ctx.lineTo(ix + arm, iy);
@@ -1253,14 +1096,7 @@ export const TftScreen: React.FC<TftScreenProps> = ({
           ctx.moveTo(ix, iy + s - arm); ctx.lineTo(ix, iy + s); ctx.lineTo(ix + arm, iy + s);
           ctx.moveTo(ix + s - arm, iy + s); ctx.lineTo(ix + s, iy + s); ctx.lineTo(ix + s, iy + s - arm);
           ctx.stroke();
-          drawFirmwareText(
-            ctx,
-            isFraming ? x + 28 : x + 46,
-            isFraming ? y + 11 : y + 10,
-            label,
-            '#FFFFFF',
-            isFraming ? 12 : 13
-          );
+          drawFirmwareText(ctx, x + 46, y + 10, label, '#FFFFFF', 13);
         } else if (kind === 'start') {
           ctx.fillStyle = '#2CFF5A';
           ctx.beginPath();
@@ -1308,8 +1144,8 @@ export const TftScreen: React.FC<TftScreenProps> = ({
 
       drawMatSlimBtn(
         76,
-        framePendingInfo ? 'FRAMING...' : 'FRAME',
-        { top: '#E87400', mid: '#A34800', bot: '#542100', edge: framePendingInfo ? '#FFD24C' : '#FF9E1B' },
+        'FRAME',
+        { top: '#E87400', mid: '#A34800', bot: '#542100', edge: '#FF9E1B' },
         'frame'
       );
       drawMatSlimBtn(
@@ -1547,18 +1383,8 @@ export const TftScreen: React.FC<TftScreenProps> = ({
         }
       };
 
-      type BevelTheme = 'blue' | 'green' | 'amber' | 'red' | 'disabled';
-      type BtnIcon =
-        | 'back'
-        | 'up'
-        | 'prev'
-        | 'next'
-        | 'play'
-        | 'pause'
-        | 'stop'
-        | 'folder'
-        | 'frame'
-        | 'none';
+      type BevelTheme = 'blue' | 'green' | 'red' | 'disabled';
+      type BtnIcon = 'back' | 'up' | 'prev' | 'next' | 'play' | 'pause' | 'stop' | 'folder' | 'none';
 
       const drawBevelBtn = (
         x0: number,
@@ -1591,14 +1417,6 @@ export const TftScreen: React.FC<TftScreenProps> = ({
             edge: '#18EB44',
             text: '#FFFFFF',
             iconCol: '#2CFF5A',
-          },
-          amber: {
-            top: '#E87400',
-            mid: '#A34800',
-            bot: '#542100',
-            edge: '#FF9E1B',
-            text: '#FFFFFF',
-            iconCol: '#FFC233',
           },
           red: {
             top: '#B51F26',
@@ -1720,28 +1538,6 @@ export const TftScreen: React.FC<TftScreenProps> = ({
             ctx.lineTo(startX + 1, cy + 5);
             ctx.closePath();
             ctx.stroke();
-          } else if (icon === 'frame') {
-            ctx.lineWidth = 2;
-            const b = 5;
-            const arm = 3.5;
-            ctx.beginPath();
-            // Top-left bracket
-            ctx.moveTo(ix - b, cy - b + arm);
-            ctx.lineTo(ix - b, cy - b);
-            ctx.lineTo(ix - b + arm, cy - b);
-            // Top-right bracket
-            ctx.moveTo(ix + b - arm, cy - b);
-            ctx.lineTo(ix + b, cy - b);
-            ctx.lineTo(ix + b, cy - b + arm);
-            // Bottom-right bracket
-            ctx.moveTo(ix + b, cy + b - arm);
-            ctx.lineTo(ix + b, cy + b);
-            ctx.lineTo(ix + b - arm, cy + b);
-            // Bottom-left bracket
-            ctx.moveTo(ix - b + arm, cy + b);
-            ctx.lineTo(ix - b, cy + b);
-            ctx.lineTo(ix - b, cy + b - arm);
-            ctx.stroke();
           }
         }
 
@@ -1820,12 +1616,8 @@ export const TftScreen: React.FC<TftScreenProps> = ({
         ctx.setLineDash([]);
 
         if (jobAnalyzed && jobAnalyzed.previewSegments.length > 0) {
-          const vMinX = jobAnalyzed.viewMinX ?? jobAnalyzed.minX;
-          const vMaxX = jobAnalyzed.viewMaxX ?? jobAnalyzed.maxX;
-          const vMinY = jobAnalyzed.viewMinY ?? jobAnalyzed.minY;
-          const vMaxY = jobAnalyzed.viewMaxY ?? jobAnalyzed.maxY;
-          const spanX = vMaxX - vMinX;
-          const spanY = vMaxY - vMinY;
+          const spanX = jobAnalyzed.maxX - jobAnalyzed.minX;
+          const spanY = jobAnalyzed.maxY - jobAnalyzed.minY;
           const fitSpanX = spanX < 0.01 ? 1 : spanX;
           const fitSpanY = spanY < 0.01 ? 1 : spanY;
           const scale = Math.min((vw - 24) / fitSpanX, (vh - 24) / fitSpanY);
@@ -1834,8 +1626,8 @@ export const TftScreen: React.FC<TftScreenProps> = ({
           const originX = vx0 + (vw - drawW) / 2;
           const originY = vy0 + (vh - drawH) / 2;
 
-          const toScreenX = (mx: number) => originX + (mx - vMinX) * scale;
-          const toScreenY = (my: number) => originY + (drawH - (my - vMinY) * scale);
+          const toScreenX = (mx: number) => originX + (mx - jobAnalyzed.minX) * scale;
+          const toScreenY = (my: number) => originY + (drawH - (my - jobAnalyzed.minY) * scale);
 
           const traceSegments = (cutOnly: boolean) => {
             ctx.beginPath();
@@ -1880,92 +1672,36 @@ export const TftScreen: React.FC<TftScreenProps> = ({
           ctx.beginPath();
           ctx.arc(lx, ly, 3.5, 0, Math.PI * 2);
           ctx.fill();
-
-          // Exact active laser-work FRAME bounding box (excludes G0/M5 rapid return moves)
-          const rawBx0 = toScreenX(jobAnalyzed.minX);
-          const rawBx1 = toScreenX(jobAnalyzed.maxX);
-          const rawBy0 = toScreenY(jobAnalyzed.maxY);
-          const rawBy1 = toScreenY(jobAnalyzed.minY);
-          const pad = 2;
-          const bx0 = rawBx0 - pad;
-          const bx1 = rawBx1 + pad;
-          const by0 = rawBy0 - pad;
-          const by1 = rawBy1 + pad;
-          const bw = Math.max(4, bx1 - bx0);
-          const bh = Math.max(4, by1 - by0);
-
-          if (jobFramePending || jobFrameInfo) {
-            ctx.strokeStyle = '#FFC233';
-            ctx.lineWidth = 1.6;
-            ctx.setLineDash([5, 3]);
-            ctx.strokeRect(bx0, by0, bw, bh);
-            ctx.setLineDash([]);
-          }
-
-          // Subtle corner brackets always indicate exact graphical frame bounds around the artwork
-          const tick = Math.min(7, Math.max(3, Math.floor(Math.min(bw, bh) * 0.28)));
-          ctx.strokeStyle = jobFramePending || jobFrameInfo ? '#FFE07A' : 'rgba(255, 194, 51, 0.72)';
-          ctx.lineWidth = jobFramePending || jobFrameInfo ? 1.8 : 1.3;
-          ctx.beginPath();
-          ctx.moveTo(bx0, by0 + tick);
-          ctx.lineTo(bx0, by0);
-          ctx.lineTo(bx0 + tick, by0);
-          ctx.moveTo(bx0 + bw - tick, by0);
-          ctx.lineTo(bx0 + bw, by0);
-          ctx.lineTo(bx0 + bw, by0 + tick);
-          ctx.moveTo(bx0 + bw, by0 + bh - tick);
-          ctx.lineTo(bx0 + bw, by0 + bh);
-          ctx.lineTo(bx0 + bw - tick, by0 + bh);
-          ctx.moveTo(bx0 + tick, by0 + bh);
-          ctx.lineTo(bx0, by0 + bh);
-          ctx.lineTo(bx0, by0 + bh - tick);
-          ctx.stroke();
         } else {
           drawFirmwareText(ctx, vx0 + 52, vy0 + 88, 'NO XY MOVEMENT FOUND', '#7C93AA', 13);
         }
         ctx.restore();
 
-        // Right telemetry card (compact height to leave room for FRAME + BACK/START)
-        drawPanelCard(318, 76, 156, 128, '#1A75B8', '#061A30', '#020B16', 7);
-        drawFirmwareText(ctx, 326, 81, 'JOB TELEMETRY', '#00E5FF', 11);
+        // Right telemetry card
+        drawPanelCard(318, 76, 156, 142, '#1A75B8', '#061A30', '#020B16', 7);
+        drawFirmwareText(ctx, 326, 82, 'JOB TELEMETRY', '#00E5FF', 11);
 
         const drawMetricRow = (ry: number, label: string, val: string) => {
           drawFirmwareText(ctx, 326, ry + 5, label, '#9CC5E8', 11);
-          drawDigitalWell(382, ry, 84, 20);
-          drawSegmentTextCentered(ctx, 384, ry + 2, 80, 16, val, 12, SEGMENT_CYAN, true, true);
+          drawDigitalWell(382, ry, 84, 21);
+          drawSegmentTextCentered(ctx, 384, ry + 2, 80, 17, val, 12, SEGMENT_CYAN, true, true);
         };
-        drawMetricRow(97, 'LINES', String(jobAnalyzed?.totalLines ?? 0));
-        drawMetricRow(122, 'MOVES', String(jobAnalyzed?.motionCount ?? 0));
+        drawMetricRow(101, 'LINES', String(jobAnalyzed?.totalLines ?? 0));
+        drawMetricRow(127, 'MOVES', String(jobAnalyzed?.motionCount ?? 0));
         drawMetricRow(
-          147,
+          153,
           'X MM',
           `${Math.round(jobAnalyzed?.minX ?? 0)}-${Math.round(jobAnalyzed?.maxX ?? 0)}`
         );
         drawMetricRow(
-          172,
+          179,
           'Y MM',
           `${Math.round(jobAnalyzed?.minY ?? 0)}-${Math.round(jobAnalyzed?.maxY ?? 0)}`
         );
 
-        const isIdle = snapshot.connected && snapshot.state === 'Idle' && !snapshot.busy && !jobFramePending;
-        const hasBounds = Boolean(
-          jobAnalyzed &&
-            jobAnalyzed.motionCount > 0 &&
-            (jobAnalyzed.maxX - jobAnalyzed.minX > 0.05 || jobAnalyzed.maxY - jobAnalyzed.minY > 0.05)
-        );
-        const canFrame = Boolean(isIdle && hasBounds);
-        const canStart = Boolean(jobAnalyzed && isIdle);
-        drawBevelBtn(
-          318,
-          210,
-          474,
-          242,
-          jobFramePending ? 'FRAMING...' : 'FRAME',
-          jobFramePending ? 'amber' : canFrame ? 'amber' : 'disabled',
-          'frame'
-        );
-        drawBevelBtn(318, 248, 392, 288, 'BACK', 'blue', 'back');
-        drawBevelBtn(398, 248, 474, 288, 'START', canStart ? 'green' : 'disabled', 'play');
+        const canStart = Boolean(jobAnalyzed && snapshot.connected && snapshot.state === 'Idle');
+        drawBevelBtn(321, 225, 390, 285, 'BACK', 'blue', 'back');
+        drawBevelBtn(397, 225, 474, 285, 'START', canStart ? 'green' : 'disabled', 'play');
       };
 
       const drawConfirmModal = (
@@ -2109,32 +1845,6 @@ export const TftScreen: React.FC<TftScreenProps> = ({
         drawBevelBtn(362, 263, 472, 289, 'BACK', 'blue', 'back');
       } else if (jobStage === 'preview') {
         drawPreviewScene();
-        if (jobFrameInfo) {
-          drawBmp(ctx, '09_P_INFO.bmp', 90, 70, 300, 180);
-          ctx.fillStyle = '#005AC8';
-          ctx.fillRect(104, 155, 272, 85);
-          const spanW = jobAnalyzed ? Math.max(0, jobAnalyzed.maxX - jobAnalyzed.minX) : 0;
-          const spanH = jobAnalyzed ? Math.max(0, jobAnalyzed.maxY - jobAnalyzed.minY) : 0;
-          ctx.save();
-          ctx.textAlign = 'center';
-          ctx.textBaseline = 'top';
-          ctx.fillStyle = '#FFFFFF';
-          ctx.font = 'bold 14px "JetBrains Mono", "Fira Code", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace';
-          ctx.fillText('FRAME COMPLETE', 240, 158);
-          ctx.fillStyle = '#E0F2FE';
-          ctx.font = 'bold 12px "JetBrains Mono", "Fira Code", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace';
-          ctx.fillText(`Bounds: ${spanW.toFixed(1)} x ${spanH.toFixed(1)} mm`, 240, 177);
-          ctx.fillStyle = '#00449E';
-          ctx.fillRect(190, 202, 100, 30);
-          ctx.strokeStyle = '#FFFFFF';
-          ctx.lineWidth = 1.5;
-          ctx.strokeRect(190.5, 202.5, 99, 29);
-          ctx.fillStyle = '#FFFFFF';
-          ctx.textBaseline = 'middle';
-          ctx.font = 'bold 13px "JetBrains Mono", "Fira Code", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace';
-          ctx.fillText('OK', 240, 217);
-          ctx.restore();
-        }
       } else if (jobStage === 'confirm') {
         drawPreviewScene();
         const fname = (jobSelectedPath?.split('/').pop() ?? 'JOB').slice(0, 26);
@@ -2152,11 +1862,10 @@ export const TftScreen: React.FC<TftScreenProps> = ({
         );
       } else if (jobStage === 'running' || jobStage === 'abortConfirm') {
         const fname = (jobSelectedPath?.split('/').pop() ?? jobProgress.label).slice(0, 28);
-        const isHold = jobProgress.paused || snapshot.state === 'Hold';
         drawWorkspaceBanner(
           'JOB MONITOR',
-          isHold ? 'HOLD / PAUSED' : 'STREAMING',
-          isHold ? '#FFC82C' : '#18EB44'
+          jobProgress.paused ? 'HOLD / PAUSED' : 'STREAMING',
+          jobProgress.paused ? '#FFC82C' : '#18EB44'
         );
 
         // Main monitor card matching 09_P_MaterialTestMonitor.bmp
@@ -2250,11 +1959,11 @@ export const TftScreen: React.FC<TftScreenProps> = ({
           224,
           312,
           282,
-          isHold ? 'CYCLE START' : 'HOLD',
-          isHold ? 'green' : 'amber',
-          isHold ? 'play' : 'pause'
+          jobProgress.paused ? 'RESUME' : 'PAUSE',
+          jobProgress.paused ? 'green' : 'blue',
+          jobProgress.paused ? 'play' : 'pause'
         );
-        drawBevelBtn(324, 224, 468, 282, 'ABORT JOB', 'red', 'stop');
+        drawBevelBtn(324, 224, 468, 282, 'ABORT', 'red', 'stop');
 
         if (jobStage === 'abortConfirm') {
           drawConfirmModal(
@@ -2576,8 +2285,6 @@ export const TftScreen: React.FC<TftScreenProps> = ({
     focusResetConfirm,
     mainWarningPopup,
     framePendingInfo,
-    jobFramePending,
-    jobFrameInfo,
     tickNow,
     sdStore,
   ]);
@@ -2662,9 +2369,7 @@ export const TftScreen: React.FC<TftScreenProps> = ({
     }
 
     if (currentScreen === 'materialTest' && matModal.kind === 'monitor') {
-      if (x >= 318 && x <= 463 && y >= 213 && y <= 241) {
-        setMatPressedBtn('hold');
-      } else if (x >= 318 && x <= 463 && y >= 250 && y <= 277) {
+      if (x >= 318 && x <= 463 && y >= 250 && y <= 277) {
         setMatPressedBtn('abort');
       }
     }
@@ -3027,9 +2732,7 @@ export const TftScreen: React.FC<TftScreenProps> = ({
 
     if (currentScreen === 'materialTest') {
       if (matModal.kind === 'monitor') {
-        if (x >= 318 && x <= 463 && y >= 213 && y <= 241) {
-          grblEngine.toggleJobPause();
-        } else if (x >= 318 && x <= 463 && y >= 250 && y <= 277) {
+        if (x >= 318 && x <= 463 && y >= 250 && y <= 277) {
           grblEngine.abortJob();
         }
         return;
@@ -3121,7 +2824,6 @@ export const TftScreen: React.FC<TftScreenProps> = ({
           powerMax: nextEngrave ? materialDefaults.engravePowerMax : materialDefaults.cutPowerMax,
         });
       } else if (key === 2) {
-        if (framePendingInfo) return;
         if (!snapshot.connected || snapshot.state !== 'Idle') {
           setMatModal({ kind: 'warning', message: 'CONTROLLER NOT READY' });
           return;
@@ -3373,50 +3075,11 @@ export const TftScreen: React.FC<TftScreenProps> = ({
           onPopScreen();
         }
       } else if (jobStage === 'preview') {
-        if (jobFrameInfo) {
-          if (x >= 90 && x <= 390 && y >= 70 && y <= 250) {
-            setJobFrameInfo(false);
-          }
-          return;
-        }
         if (headerSetupHit) return onPushScreen('settings');
-        if (x >= 318 && x <= 474 && y >= 210 && y <= 242) {
-          if (
-            jobAnalyzed &&
-            jobAnalyzed.motionCount > 0 &&
-            (jobAnalyzed.maxX - jobAnalyzed.minX > 0.05 || jobAnalyzed.maxY - jobAnalyzed.minY > 0.05) &&
-            snapshot.connected &&
-            snapshot.state === 'Idle' &&
-            !snapshot.busy &&
-            !jobFramePending
-          ) {
-            const x0 = jobAnalyzed.minX.toFixed(2);
-            const y0 = jobAnalyzed.minY.toFixed(2);
-            const x1 = jobAnalyzed.maxX.toFixed(2);
-            const y1 = jobAnalyzed.maxY.toFixed(2);
-            [
-              'G21',
-              'G90',
-              'M5',
-              `G0 X${x0} Y${y0}`,
-              `G1 X${x1} Y${y0} F1800`,
-              `G1 X${x1} Y${y1} F1800`,
-              `G1 X${x0} Y${y1} F1800`,
-              `G1 X${x0} Y${y0} F1800`,
-              'M5',
-            ].forEach((line) => grblEngine.sendCommand(line));
-            if (grblEngine.isBusy()) {
-              setJobFramePending(true);
-            } else {
-              setJobFrameInfo(true);
-            }
-          }
-        } else if (x >= 318 && x <= 392 && y >= 248 && y <= 288) {
-          setJobFramePending(false);
-          setJobFrameInfo(false);
+        if (x >= 321 && x <= 390 && y >= 225 && y <= 285) {
           setJobStage('browser');
-        } else if (x >= 398 && x <= 474 && y >= 248 && y <= 288) {
-          if (jobAnalyzed && snapshot.connected && snapshot.state === 'Idle' && !snapshot.busy && !jobFramePending) {
+        } else if (x >= 397 && x <= 474 && y >= 225 && y <= 285) {
+          if (jobAnalyzed && snapshot.connected && snapshot.state === 'Idle') {
             setJobStage('confirm');
           }
         }
