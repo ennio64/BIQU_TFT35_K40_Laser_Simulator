@@ -55,7 +55,6 @@ export interface BootParamCache {
   param44: number | null;
   param45: number | null;
   param46: number | null;
-  param47: number | null;
 }
 
 export interface AxisSettings {
@@ -71,7 +70,6 @@ export interface AxisSettings {
   homeCycle44: number; // $44 (grblHAL pass 1 axis mask: 3 = XY)
   homeCycle45: number; // $45 (grblHAL pass 2 axis mask: 4 = Z)
   homeCycle46: number; // $46 (grblHAL pass 3 axis mask)
-  homeCycle47: number; // $47 (grblHAL pass 4 axis mask)
 }
 
 export interface FirmwareSettings {

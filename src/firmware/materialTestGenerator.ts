@@ -139,7 +139,7 @@ function appendVectorTextLines(
         const py1 = (startY + y1 * charH).toFixed(2);
         out.push(`M5`);
         out.push(`G0 X${px0} Y${py0}`);
-        out.push(`M3 S${powerS}`);
+        out.push(`M4 S${powerS}`);
         out.push(`G1 X${px1} Y${py1} F${feed}`);
       }
     }
@@ -217,7 +217,7 @@ export function generateMaterialTestGcodeLines(
         const dy = boxH / hatchCount;
         out.push('M5');
         out.push(`G0 X${x0.toFixed(2)} Y${y0.toFixed(2)}`);
-        out.push(`M3 S${powerS}`);
+        out.push(`M4 S${powerS}`);
         for (let h = 0; h <= hatchCount; h++) {
           const hy = (y0 + h * dy).toFixed(2);
           if (h % 2 === 0) {

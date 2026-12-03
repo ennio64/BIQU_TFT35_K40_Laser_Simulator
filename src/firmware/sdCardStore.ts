@@ -80,9 +80,38 @@ function buildHoneycombGcode(): string {
 
 function buildLogoBadgeGcode(): string {
   const lines = [
-    '; K40 Laser Emblem Badge (90x44mm)',
+    '; K40 Laser Emblem Badge (90x44mm, M4 Engrave + M3 Cut)',
     'G21',
     'G90',
+    'M5',
+    // K letter (M4 engrave)
+    'M4',
+    'G0 X16 Y12',
+    'G1 X16 Y36 S260 F750',
+    'M5',
+    'G0 X30 Y12',
+    'M4',
+    'G1 X16 Y24 S260 F750',
+    'G1 X30 Y36 S260 F750',
+    // 4 digit (M4 engrave)
+    'M5',
+    'G0 X46 Y12',
+    'M4',
+    'G1 X46 Y36 S260 F750',
+    'M5',
+    'G0 X46 Y22',
+    'M4',
+    'G1 X34 Y22 S260 F750',
+    'G1 X44 Y36 S260 F750',
+    // 0 digit (M4 engrave)
+    'M5',
+    'G0 X56 Y12',
+    'M4',
+    'G1 X72 Y12 S260 F750',
+    'G1 X72 Y36 S260 F750',
+    'G1 X56 Y36 S260 F750',
+    'G1 X56 Y12 S260 F750',
+    // Outer badge perimeter (M3 cut)
     'M5',
     'G0 X8 Y4',
     'M3 S580',
@@ -94,34 +123,6 @@ function buildLogoBadgeGcode(): string {
     'G1 X4 Y40 F320',
     'G1 X4 Y8 F320',
     'G1 X8 Y4 F320',
-    // K letter
-    'M5',
-    'G0 X16 Y12',
-    'M3 S260',
-    'G1 X16 Y36 F750',
-    'M5',
-    'G0 X30 Y12',
-    'M3 S260',
-    'G1 X16 Y24 F750',
-    'G1 X30 Y36 F750',
-    // 4 digit
-    'M5',
-    'G0 X46 Y12',
-    'M3 S260',
-    'G1 X46 Y36 F750',
-    'M5',
-    'G0 X46 Y22',
-    'M3 S260',
-    'G1 X34 Y22 F750',
-    'G1 X44 Y36 F750',
-    // 0 digit
-    'M5',
-    'G0 X56 Y12',
-    'M3 S260',
-    'G1 X72 Y12 F750',
-    'G1 X72 Y36 F750',
-    'G1 X56 Y36 F750',
-    'G1 X56 Y12 F750',
     'M5',
     'G0 X0 Y0',
     'M30',
@@ -212,26 +213,196 @@ function buildStarMedallionGcode(): string {
   return lines.join('\n');
 }
 
-function buildTestGridGcode(cols: number, rows: number, cell: number, gap: number, hatch: boolean): string {
-  const lines = [`; ${cols}x${rows} Material Test Matrix`, 'G21', 'G90'];
+function buildTestGridGcode(
+  cols: number,
+  rows: number,
+  cell: number,
+  gap: number,
+  hatch: boolean,
+  cutPerimeter = true
+): string {
+  const modeLabel = hatch ? 'ENGRAVE (M4)' : 'CUT (M3)';
+  const lines = [`; ${cols}x${rows} Material Test Matrix - ${modeLabel}`, 'G21', 'G90'];
   for (let r = 0; r < rows; r++) {
     for (let c = 0; c < cols; c++) {
       const x0 = 6 + c * (cell + gap);
       const y0 = 6 + r * (cell + gap);
       const pwr = Math.min(950, 140 + (r * cols + c) * 35);
       const feed = 250 + c * 150;
-      appendRect(lines, x0, y0, cell, cell, pwr, feed);
       if (hatch) {
-        for (let hy = 2.5; hy < cell - 1; hy += 2.5) {
-          lines.push('M5', `G0 X${(x0 + 1).toFixed(1)} Y${(y0 + hy).toFixed(1)}`, `M3 S${pwr}`);
-          lines.push(`G1 X${(x0 + cell - 1).toFixed(1)} Y${(y0 + hy).toFixed(1)} F${feed + 350}`);
+        // Pure M4 raster hatch fill for engrave cells
+        lines.push('M5', `G0 X${(x0 + 0.5).toFixed(1)} Y${(y0 + 1).toFixed(1)}`, `M4 S${pwr}`);
+        let forward = true;
+        for (let hy = 1.0; hy <= cell - 1.0; hy += 1.6) {
+          const yLine = (y0 + hy).toFixed(1);
+          const xStart = (forward ? x0 + 0.5 : x0 + cell - 0.5).toFixed(1);
+          const xEnd = (forward ? x0 + cell - 0.5 : x0 + 0.5).toFixed(1);
+          lines.push(`G0 X${xStart} Y${yLine}`);
+          lines.push(`G1 X${xEnd} Y${yLine} S${pwr} F${feed + 650}`);
+          forward = !forward;
         }
+      } else {
+        appendRect(lines, x0, y0, cell, cell, pwr, feed);
       }
     }
   }
-  const totalW = cols * cell + (cols - 1) * gap + 12;
-  const totalH = rows * cell + (rows - 1) * gap + 12;
-  appendRect(lines, 0, 0, totalW, totalH, 600, 320);
+  if (cutPerimeter) {
+    const totalW = cols * cell + (cols - 1) * gap + 12;
+    const totalH = rows * cell + (rows - 1) * gap + 12;
+    appendRect(lines, 0, 0, totalW, totalH, 600, 320);
+  }
+  lines.push('M5', 'G0 X0 Y0', 'M30');
+  return lines.join('\n');
+}
+
+function buildGrayscaleEngraveGcode(): string {
+  const lines = [
+    '; Grayscale 5-Step Raster Engrave (Pure M4, Bidirectional)',
+    'G21',
+    'G90',
+    'M4',
+    'G0 X6 Y6',
+  ];
+  const powers = [160, 300, 460, 620, 780];
+  const bandW = 14;
+  const bandGap = 3;
+  const yStart = 8;
+  const yEnd = 28;
+  const feed = 1800;
+
+  let forward = true;
+  for (let y = yStart; y <= yEnd; y += 1.2) {
+    const yy = y.toFixed(1);
+    const idxs = forward ? [0, 1, 2, 3, 4] : [4, 3, 2, 1, 0];
+    const startX = forward ? 4 : 4 + 5 * bandW + 4 * bandGap + 4;
+    lines.push(`G1 X${startX.toFixed(1)} Y${yy} S0 F${feed}`);
+    for (const bi of idxs) {
+      const bx0 = 8 + bi * (bandW + bandGap);
+      const bx1 = bx0 + bandW;
+      const enterX = forward ? bx0 : bx1;
+      const exitX = forward ? bx1 : bx0;
+      lines.push(`G1 X${enterX.toFixed(1)} Y${yy} S0 F${feed}`);
+      lines.push(`G1 X${exitX.toFixed(1)} Y${yy} S${powers[bi]} F${feed}`);
+    }
+    const endX = forward ? 4 + 5 * bandW + 4 * bandGap + 4 : 4;
+    lines.push(`G1 X${endX.toFixed(1)} Y${yy} S0 F${feed}`);
+    forward = !forward;
+  }
+
+  lines.push('M5', 'G0 X0 Y0', 'M30');
+  return lines.join('\n');
+}
+
+function buildPlaqueEngraveGcode(): string {
+  const lines = [
+    '; K40 Raster Plaque Engrave (M4 Scanlines, Pure Engrave)',
+    'G21',
+    'G90',
+    'M4',
+  ];
+  const feed = 1600;
+  // Simple bitmap font spans (row from bottom y=10..34, 3 columns of thick strokes for "K40")
+  // Each row has [x0, x1, powerS] segments
+  const getSpans = (yNorm: number): Array<[number, number, number]> => {
+    const segs: Array<[number, number, number]> = [[8, 12, 320]];
+    // Letter K: x=18..36
+    segs.push([18, 22, 540]);
+    const dy = Math.abs(yNorm - 0.5) * 2; // 1 at top/bottom, 0 at middle
+    const kx = 22 + dy * 11;
+    segs.push([Math.round(kx), Math.round(kx + 4.5), 540]);
+    // Digit 4: x=42..60
+    if (yNorm < 0.42 || yNorm > 0.56) {
+      segs.push([54, 58, 540]);
+      if (yNorm >= 0.42) segs.push([42, 46, 540]);
+    } else {
+      segs.push([42, 58, 540]);
+    }
+    // Digit 0: x=66..84
+    if (yNorm < 0.18 || yNorm > 0.82) {
+      segs.push([66, 84, 540]);
+    } else {
+      segs.push([66, 70, 540], [80, 84, 540]);
+    }
+    segs.push([90, 94, 320]);
+    return segs;
+  };
+
+  // Bottom engraved border bar
+  for (const yBar of [6.0, 7.2]) {
+    lines.push(`G0 X8 Y${yBar.toFixed(1)}`);
+    lines.push(`G1 X94 Y${yBar.toFixed(1)} S360 F${feed}`);
+  }
+
+  let forward = true;
+  for (let y = 10; y <= 34; y += 1.2) {
+    const yNorm = (y - 10) / 24;
+    const yy = y.toFixed(1);
+    const spans = getSpans(yNorm);
+    const ordered = forward ? spans : [...spans].reverse();
+    const leadX = forward ? 5 : 97;
+    lines.push(`G0 X${leadX} Y${yy}`);
+    for (const [xA, xB, pwr] of ordered) {
+      const enterX = forward ? xA : xB;
+      const exitX = forward ? xB : xA;
+      lines.push(`G1 X${enterX} Y${yy} S0 F${feed}`);
+      lines.push(`G1 X${exitX} Y${yy} S${pwr} F${feed}`);
+    }
+    const trailX = forward ? 97 : 5;
+    lines.push(`G1 X${trailX} Y${yy} S0 F${feed}`);
+    forward = !forward;
+  }
+
+  // Top engraved border bar
+  for (const yBar of [36.8, 38.0]) {
+    lines.push(`G0 X8 Y${yBar.toFixed(1)}`);
+    lines.push(`G1 X94 Y${yBar.toFixed(1)} S360 F${feed}`);
+  }
+
+  lines.push('M5', 'G0 X0 Y0', 'M30');
+  return lines.join('\n');
+}
+
+function buildCrosshatchEngraveGcode(): string {
+  const lines = [
+    '; Crosshatch Diamond & Circle Engrave (Pure M4)',
+    'G21',
+    'G90',
+    'M4',
+  ];
+  const cx = 40;
+  const cy = 40;
+  const radius = 26;
+  const feed = 1500;
+
+  // Horizontal raster fill inside diamond |x-cx| + |y-cy| <= radius
+  let forward = true;
+  for (let dy = -radius + 2; dy <= radius - 2; dy += 2.2) {
+    const halfSpan = radius - Math.abs(dy);
+    if (halfSpan < 1.5) continue;
+    const y = (cy + dy).toFixed(1);
+    const x0 = (cx - halfSpan).toFixed(1);
+    const x1 = (cx + halfSpan).toFixed(1);
+    lines.push(`G0 X${forward ? x0 : x1} Y${y}`);
+    lines.push(`G1 X${forward ? x1 : x0} Y${y} S340 F${feed}`);
+    forward = !forward;
+  }
+
+  // Diagonal hatch overlay
+  for (let d = -20; d <= 20; d += 5) {
+    lines.push('M5', `G0 X${(cx - 18 + Math.max(0, d)).toFixed(1)} Y${(cy - 18 + Math.max(0, -d)).toFixed(1)}`);
+    lines.push('M4 S480');
+    lines.push(`G1 X${(cx + 18 - Math.max(0, -d)).toFixed(1)} Y${(cy + 18 - Math.max(0, d)).toFixed(1)} F${feed}`);
+  }
+
+  // Crisp engraved circle outline (M4, not M3 cut)
+  lines.push('M5', `G0 X${(cx + radius).toFixed(2)} Y${cy.toFixed(2)}`, 'M4 S520');
+  for (let i = 1; i <= 36; i++) {
+    const a = (i * Math.PI * 2) / 36;
+    lines.push(
+      `G1 X${(cx + radius * Math.cos(a)).toFixed(2)} Y${(cy + radius * Math.sin(a)).toFixed(2)} F900`
+    );
+  }
+
   lines.push('M5', 'G0 X0 Y0', 'M30');
   return lines.join('\n');
 }
@@ -314,16 +485,16 @@ const INITIAL_SD_FILES: SdEntry[] = [
   makeSdFile(
     'SD:/Acrylic_Coaster_50mm.gcode',
     [
-      '; 50mm Coaster with Inner Engraving Cross',
+      '; 50mm Coaster (M4 Inner Engrave + M3 Outer Cut)',
       'G21',
       'G90',
       'M5',
       'G0 X15 Y15',
-      'M3 S180',
+      'M4 S180',
       'G1 X55 Y55 F900',
       'M5',
       'G0 X55 Y15',
-      'M3 S180',
+      'M4 S180',
       'G1 X15 Y55 F900',
       'M5',
       'G0 X10 Y10',
@@ -379,6 +550,9 @@ const INITIAL_SD_FILES: SdEntry[] = [
     ].join('\n')
   ),
   makeSdFile('SD:/Circle_Flange_60mm.nc', buildFlangeGcode()),
+  makeSdFile('SD:/Engrave_Crosshatch_Sampler.nc', buildCrosshatchEngraveGcode()),
+  makeSdFile('SD:/Engrave_Grayscale_Gradient.nc', buildGrayscaleEngraveGcode()),
+  makeSdFile('SD:/Engrave_K40_Plaque.gcode', buildPlaqueEngraveGcode()),
   makeSdFile('SD:/Gear_20T_Plywood.nc', buildGearGcode()),
   makeSdFile('SD:/Hex_Honeycomb_Grid.gcode', buildHoneycombGcode()),
   makeSdFile('SD:/K40_Logo_Badge.nc', buildLogoBadgeGcode()),
@@ -403,15 +577,17 @@ const INITIAL_SD_FILES: SdEntry[] = [
       'M30',
     ].join('\n')
   ),
-  makeSdFile('SD:/TESTMAT/Birch_3mm_CUT_4x4.nc', buildTestGridGcode(4, 4, 11, 4, false)),
-  makeSdFile('SD:/TESTMAT/Acrylic_5mm_ENGRAVE_5x5.nc', buildTestGridGcode(5, 5, 10, 4, true)),
+  makeSdFile('SD:/TESTMAT/Birch_3mm_CUT_4x4.nc', buildTestGridGcode(4, 4, 11, 4, false, true)),
+  makeSdFile('SD:/TESTMAT/Acrylic_5mm_ENGRAVE_5x5.nc', buildTestGridGcode(5, 5, 10, 4, true, true)),
+  makeSdFile('SD:/TESTMAT/Wood_3mm_ENGRAVE_3x3.nc', buildTestGridGcode(3, 3, 14, 5, true, false)),
   makeSdFile('SD:/TESTMAT/Leather_Focus_Ramp.nc', buildFocusRampGcode()),
   makeSdFile('SD:/TESTMAT/MDF_Kerf_Gauge_60mm.gcode', buildKerfGaugeGcode()),
   makeSdFile('SD:/TESTMAT/Power_Ramp_Bar_10_100.nc', buildPowerRampGcode()),
   makeSdFile('SD:/TESTMAT/Speed_Check_ZigZag.gcode', buildZigZagSpeedGcode()),
 ];
 
-const SD_STORAGE_KEY = 'biqu_tft35_sd_files_v1';
+const SD_STORAGE_KEY = 'biqu_tft35_sd_files_v2';
+const LEGACY_SD_STORAGE_KEY = 'biqu_tft35_sd_files_v1';
 
 export class VirtualSdStore {
   private entries: SdEntry[];
@@ -434,6 +610,18 @@ export class VirtualSdStore {
             }
           }
           return merged;
+        }
+      }
+      // Migrate user-uploaded / generated files from v1 while refreshing built-in samples
+      const legacyRaw = localStorage.getItem(LEGACY_SD_STORAGE_KEY);
+      if (legacyRaw) {
+        const parsed = JSON.parse(legacyRaw) as SdEntry[];
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          const defaultPaths = new Set(INITIAL_SD_FILES.map((d) => d.path));
+          const customEntries = parsed.filter((e) => !defaultPaths.has(e.path));
+          const next = [...INITIAL_SD_FILES, ...customEntries];
+          localStorage.setItem(SD_STORAGE_KEY, JSON.stringify(next));
+          return next;
         }
       }
     } catch {

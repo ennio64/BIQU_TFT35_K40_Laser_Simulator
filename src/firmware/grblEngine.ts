@@ -76,7 +76,6 @@ export class GrblEngine {
     homeCycle44: 3,
     homeCycle45: 4,
     homeCycle46: 0,
-    homeCycle47: 0,
   };
 
   private bootCache: BootParamCache = {
@@ -90,7 +89,6 @@ export class GrblEngine {
     param44: null,
     param45: null,
     param46: null,
-    param47: null,
   };
   private bootTimers: number[] = [];
 
@@ -227,7 +225,6 @@ export class GrblEngine {
       param44: null,
       param45: null,
       param46: null,
-      param47: null,
     };
     this.pushLog('SYS', `${reason}: probing controller firmware ($I)...`);
     this.emit();
@@ -245,16 +242,15 @@ export class GrblEngine {
         if (detected === 'grblHAL') {
           this.bootCache.phase = 'query_grblhal';
           this.bootCache.readCount = 0;
-          this.bootCache.totalSteps = 5;
-          this.pushLog('SYS', 'Detected grblHAL: querying $22 and $44-$47 (wait all 5)...');
+          this.bootCache.totalSteps = 4;
+          this.pushLog('SYS', 'Detected grblHAL: querying $22 and $44-$46 (wait all 4)...');
           this.emit();
 
-          const queries: Array<{ cmd: '$22' | '$44' | '$45' | '$46' | '$47'; delay: number; idx: number }> = [
+          const queries: Array<{ cmd: '$22' | '$44' | '$45' | '$46'; delay: number; idx: number }> = [
             { cmd: '$22', delay: 120, idx: 1 },
             { cmd: '$44', delay: 240, idx: 2 },
             { cmd: '$45', delay: 360, idx: 3 },
             { cmd: '$46', delay: 480, idx: 4 },
-            { cmd: '$47', delay: 600, idx: 5 },
           ];
 
           for (const q of queries) {
@@ -269,22 +265,19 @@ export class GrblEngine {
                       ? this.axisSettings.homeCycle44
                       : q.cmd === '$45'
                         ? this.axisSettings.homeCycle45
-                        : q.cmd === '$46'
-                          ? this.axisSettings.homeCycle46
-                          : this.axisSettings.homeCycle47;
+                        : this.axisSettings.homeCycle46;
                 if (q.cmd === '$22') this.bootCache.param22 = val;
                 else if (q.cmd === '$44') this.bootCache.param44 = val;
                 else if (q.cmd === '$45') this.bootCache.param45 = val;
                 else if (q.cmd === '$46') this.bootCache.param46 = val;
-                else if (q.cmd === '$47') this.bootCache.param47 = val;
                 this.bootCache.readCount = q.idx;
-                if (q.idx === 5) {
+                if (q.idx === 4) {
                   this.bootCache.phase = 'ready';
                   this.bootCache.booting = false;
                   this.bootCache.ready = true;
                   this.pushLog(
                     'SYS',
-                    `grblHAL boot cache ready: $22=${this.bootCache.param22} $44=${this.bootCache.param44} $45=${this.bootCache.param45} $46=${this.bootCache.param46} $47=${this.bootCache.param47}`
+                    `grblHAL boot cache ready: $22=${this.bootCache.param22} $44=${this.bootCache.param44} $45=${this.bootCache.param45} $46=${this.bootCache.param46}`
                   );
                 }
                 this.emit();
@@ -295,7 +288,7 @@ export class GrblEngine {
           this.bootCache.phase = 'query_fluidnc';
           this.bootCache.readCount = 0;
           this.bootCache.totalSteps = 2;
-          this.pushLog('SYS', 'Detected FluidNC: querying $G & $$ (skipping grblHAL $22/$44-$47)...');
+          this.pushLog('SYS', 'Detected FluidNC: querying $G & $$ (skipping grblHAL $22/$44-$46)...');
           this.emit();
 
           const fluidQueries: Array<{ cmd: '$G' | '$$'; delay: number; idx: number }> = [
@@ -331,14 +324,20 @@ export class GrblEngine {
     this.startBootSequence(`Switch to ${flavor}`);
   }
 
-  setControllerGrblParam(param: 22 | 44 | 45 | 46 | 47, value: number): void {
+  setControllerGrblParam(param: 22 | 44 | 45 | 46, value: number): void {
     const clean = Math.max(0, Math.min(255, Math.round(value)));
     if (param === 22) this.axisSettings.homingMask22 = clean;
     else if (param === 44) this.axisSettings.homeCycle44 = clean;
     else if (param === 45) this.axisSettings.homeCycle45 = clean;
     else if (param === 46) this.axisSettings.homeCycle46 = clean;
-    else if (param === 47) this.axisSettings.homeCycle47 = clean;
     this.pushLog('SYS', `Controller EEPROM updated externally: $${param}=${clean} (TFT cache updates on boot)`);
+    this.emit();
+  }
+
+  setLaserMode32(enabled: boolean): void {
+    if (this.axisSettings.laserMode === enabled) return;
+    this.axisSettings.laserMode = enabled;
+    this.pushLog('SYS', `Controller $32=${enabled ? 1 : 0} (Laser mode ${enabled ? 'enabled' : 'disabled'})`);
     this.emit();
   }
 
@@ -694,7 +693,6 @@ export class GrblEngine {
         this.pushLog('RX', `$44=${s.homeCycle44}`);
         this.pushLog('RX', `$45=${s.homeCycle45}`);
         this.pushLog('RX', `$46=${s.homeCycle46}`);
-        this.pushLog('RX', `$47=${s.homeCycle47}`);
       }
       this.pushLog('RX', `$110=${s.maxFeedX}`);
       this.pushLog('RX', `$111=${s.maxFeedY}`);
@@ -707,21 +705,38 @@ export class GrblEngine {
       return;
     }
 
-    const singleParamMatch = upper.match(/^\$(22|44|45|46|47)(?:=(\d+))?$/);
+    const laserModeMatch = upper.match(/^\$32(?:=(\d+))?$/);
+    if (laserModeMatch) {
+      if (laserModeMatch[1] !== undefined) {
+        const val = Number(laserModeMatch[1]);
+        if (val !== 0 && val !== 1) {
+          this.pushLog('RX', 'error:3 (Invalid $32 value, expected 0 or 1)');
+          this.emit();
+          return;
+        }
+        this.axisSettings.laserMode = val === 1;
+      } else {
+        this.pushLog('RX', `$32=${this.axisSettings.laserMode ? 1 : 0}`);
+      }
+      this.pushLog('RX', 'ok');
+      this.emit();
+      return;
+    }
+
+    const singleParamMatch = upper.match(/^\$(22|44|45|46)(?:=(\d+))?$/);
     if (singleParamMatch) {
       if (this.controllerFlavor !== 'grblHAL') {
         this.pushLog('RX', 'error:3 (grblHAL setting only)');
         this.emit();
         return;
       }
-      const p = Number(singleParamMatch[1]) as 22 | 44 | 45 | 46 | 47;
+      const p = Number(singleParamMatch[1]) as 22 | 44 | 45 | 46;
       if (singleParamMatch[2] !== undefined) {
         const val = Math.max(0, Math.min(255, Number(singleParamMatch[2])));
         if (p === 22) this.axisSettings.homingMask22 = val;
         else if (p === 44) this.axisSettings.homeCycle44 = val;
         else if (p === 45) this.axisSettings.homeCycle45 = val;
         else if (p === 46) this.axisSettings.homeCycle46 = val;
-        else if (p === 47) this.axisSettings.homeCycle47 = val;
       } else {
         const val =
           p === 22
@@ -730,9 +745,7 @@ export class GrblEngine {
               ? this.axisSettings.homeCycle44
               : p === 45
                 ? this.axisSettings.homeCycle45
-                : p === 46
-                  ? this.axisSettings.homeCycle46
-                  : this.axisSettings.homeCycle47;
+                : this.axisSettings.homeCycle46;
         this.pushLog('RX', `$${p}=${val}`);
       }
       this.pushLog('RX', 'ok');
@@ -746,7 +759,7 @@ export class GrblEngine {
       }
       const passZ =
         this.controllerFlavor === 'FluidNC' ||
-        ((this.axisSettings.homeCycle45 | this.axisSettings.homeCycle46 | this.axisSettings.homeCycle47) & 4) !== 0;
+        ((this.axisSettings.homeCycle45 | this.axisSettings.homeCycle46) & 4) !== 0;
       const axes = {
         x: upper === '$H' || upper === '$HX' || upper === '$HXY',
         y: upper === '$H' || upper === '$HY' || upper === '$HXY',

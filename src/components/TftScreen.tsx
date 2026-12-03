@@ -188,6 +188,7 @@ export const TftScreen: React.FC<TftScreenProps> = ({
 
   // Material Test + Keypad state
   const [matModal, setMatModal] = useState<MaterialModal>({ kind: 'none' });
+  const [framePendingInfo, setFramePendingInfo] = useState<boolean>(false);
   const [matPressedBtn, setMatPressedBtn] = useState<string | null>(null);
   const [keypadField, setKeypadField] = useState<MaterialFieldId>('speedMin');
   const [keypadValue, setKeypadValue] = useState<string>('200');
@@ -208,7 +209,7 @@ export const TftScreen: React.FC<TftScreenProps> = ({
   const [exitYellow, setExitYellow] = useState<boolean>(false);
   const [calibStep, setCalibStep] = useState<number>(0);
   const [focusResetConfirm, setFocusResetConfirm] = useState<'none' | 'confirm' | 'done'>('none');
-  const [mainHomePopup, setMainHomePopup] = useState<boolean>(false);
+  const [mainWarningPopup, setMainWarningPopup] = useState<'none' | 'home' | 'laserMode'>('none');
   const [tickNow, setTickNow] = useState<number>(() => Date.now());
 
   const currentScreen = screenStack[screenStack.length - 1] ?? 'main';
@@ -229,16 +230,20 @@ export const TftScreen: React.FC<TftScreenProps> = ({
   useEffect(() => {
     if (navigationSignal) {
       setMatModal({ kind: 'none' });
+      setFramePendingInfo(false);
       setJobStage('browser');
       setCalibStep(0);
       setFocusResetConfirm('none');
-      setMainHomePopup(false);
+      setMainWarningPopup('none');
     }
   }, [navigationSignal]);
 
   useEffect(() => {
-    if (currentScreen !== 'main' && mainHomePopup) {
-      setMainHomePopup(false);
+    if (currentScreen !== 'main' && mainWarningPopup !== 'none') {
+      setMainWarningPopup('none');
+    }
+    if (currentScreen !== 'materialTest' && framePendingInfo) {
+      setFramePendingInfo(false);
     }
     if (currentScreen !== 'advancedSetup' && focusResetConfirm !== 'none') {
       setFocusResetConfirm('none');
@@ -249,7 +254,7 @@ export const TftScreen: React.FC<TftScreenProps> = ({
     if (currentScreen === 'job' && jobStage === 'browser') {
       setJobPageOffset(0);
     }
-  }, [currentScreen, focusData.materialThicknessMm, jobStage, focusResetConfirm, mainHomePopup]);
+  }, [currentScreen, focusData.materialThicknessMm, jobStage, focusResetConfirm, mainWarningPopup, framePendingInfo]);
 
   // Keep Material Test monitor synced with job completion/abort
   useEffect(() => {
@@ -258,7 +263,7 @@ export const TftScreen: React.FC<TftScreenProps> = ({
         setMatModal({
           kind: 'info',
           message: firmwareSettings.sdTestMatJobEnabled
-            ? 'JOB COMPLETE / GCODE SAVED'
+            ? 'JOB COMPLETE\nGCODE SAVED TO SD'
             : 'JOB COMPLETE',
         });
       } else if (jobProgress.aborted) {
@@ -266,6 +271,22 @@ export const TftScreen: React.FC<TftScreenProps> = ({
       }
     }
   }, [matModal.kind, jobProgress.finished, jobProgress.aborted, firmwareSettings.sdTestMatJobEnabled]);
+
+  // Automatically show blue INFO popup when FRAME contour finishes
+  useEffect(() => {
+    if (!framePendingInfo) return;
+    if (currentScreen !== 'materialTest' || !snapshot.connected || snapshot.state === 'Alarm') {
+      setFramePendingInfo(false);
+      return;
+    }
+    if (!grblEngine.isBusy() && !snapshot.busy && snapshot.state === 'Idle') {
+      setFramePendingInfo(false);
+      setMatModal({
+        kind: 'info',
+        message: 'FRAME COMPLETE\nBoundary trace finished',
+      });
+    }
+  }, [framePendingInfo, currentScreen, snapshot.connected, snapshot.state, snapshot.busy]);
 
   // Check laser 2-second hold trigger
   useEffect(() => {
@@ -408,8 +429,8 @@ export const TftScreen: React.FC<TftScreenProps> = ({
         bc.phase === 'probing'
           ? 'Sending $I to identify controller...'
           : bc.detectedFlavor === 'grblHAL'
-            ? `Querying $22, $44-$47 (${bc.readCount}/${bc.totalSteps} cached)`
-            : `Querying $G & $$ (${bc.readCount}/${bc.totalSteps}, skip $44-$47)`;
+            ? `Querying $22, $44-$46 (${bc.readCount}/${bc.totalSteps} cached)`
+            : `Querying $G & $$ (${bc.readCount}/${bc.totalSteps}, skip $44-$46)`;
       drawFirmwareText(ctx, 20, 84, subLine, '#FFFFFF', 14);
 
       const barW = 440;
@@ -428,10 +449,9 @@ export const TftScreen: React.FC<TftScreenProps> = ({
           ['$44 (Pass 1 Mask)', bc.param44],
           ['$45 (Pass 2 Mask)', bc.param45],
           ['$46 (Pass 3 Mask)', bc.param46],
-          ['$47 (Pass 4 Mask)', bc.param47],
         ];
         items.forEach(([label, val], i) => {
-          const yRow = 140 + i * 22;
+          const yRow = 144 + i * 24;
           drawFirmwareText(ctx, 24, yRow, label, '#CBD5E1', 13);
           drawFirmwareText(
             ctx,
@@ -519,11 +539,29 @@ export const TftScreen: React.FC<TftScreenProps> = ({
         }
       }
 
-      if (mainHomePopup) {
+      if (mainWarningPopup !== 'none') {
         drawBmp(ctx, '09_P_WARNING.bmp', 90, 70, 300, 180);
         ctx.fillStyle = '#FF8C00';
-        ctx.fillRect(108, 151, 265, 31);
-        drawPopupWrappedText(ctx, 154, 'HOMING DISABLED ($22)\nSET $22=3 ON GRBLHAL', '#000000');
+        ctx.fillRect(104, 148, 272, 38);
+        ctx.save();
+        ctx.fillStyle = '#000000';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'top';
+        ctx.font = 'bold 14px "JetBrains Mono", "Fira Code", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace';
+        ctx.fillText(
+          mainWarningPopup === 'laserMode' ? 'LASER MODE REQUIRED' : 'CHECK CONTROLLER',
+          240,
+          149
+        );
+        ctx.font = 'bold 12px "JetBrains Mono", "Fira Code", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace';
+        ctx.fillText(
+          mainWarningPopup === 'laserMode'
+            ? 'Set controller parameter $32=1'
+            : 'Single axis homing not configured',
+          240,
+          169
+        );
+        ctx.restore();
       }
       return;
     }
@@ -1124,14 +1162,62 @@ export const TftScreen: React.FC<TftScreenProps> = ({
       } else if (matModal.kind === 'info') {
         drawBmp(ctx, '09_P_INFO.bmp', 90, 70, 300, 180);
         ctx.fillStyle = '#005AC8';
-        ctx.fillRect(108, 174, 264, 29);
-        const formatted = matModal.message.replace(' - ', '\n');
-        drawPopupWrappedText(ctx, 178, formatted, '#FFFFFF');
+        ctx.fillRect(104, 155, 272, 85);
+        const lines = matModal.message
+          .replace(' - ', '\n')
+          .split('\n')
+          .map((l) => l.trim())
+          .filter(Boolean)
+          .slice(0, 2);
+        ctx.save();
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'top';
+        if (lines.length === 1) {
+          ctx.fillStyle = '#FFFFFF';
+          ctx.font = 'bold 14px "JetBrains Mono", "Fira Code", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace';
+          ctx.fillText(lines[0], 240, 168);
+        } else if (lines.length >= 2) {
+          ctx.fillStyle = '#FFFFFF';
+          ctx.font = 'bold 14px "JetBrains Mono", "Fira Code", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace';
+          ctx.fillText(lines[0], 240, 158);
+          ctx.fillStyle = '#E0F2FE';
+          ctx.font = 'bold 12px "JetBrains Mono", "Fira Code", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace';
+          ctx.fillText(lines[1], 240, 177);
+        }
+        // Interactive OK button inside blue INFO modal
+        ctx.fillStyle = '#00449E';
+        ctx.fillRect(190, 202, 100, 30);
+        ctx.strokeStyle = '#FFFFFF';
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(190.5, 202.5, 99, 29);
+        ctx.fillStyle = '#FFFFFF';
+        ctx.textBaseline = 'middle';
+        ctx.font = 'bold 13px "JetBrains Mono", "Fira Code", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace';
+        ctx.fillText('OK', 240, 217);
+        ctx.restore();
       } else if (matModal.kind === 'warning') {
         drawBmp(ctx, '09_P_WARNING.bmp', 90, 70, 300, 180);
         ctx.fillStyle = '#FF8C00';
-        ctx.fillRect(108, 151, 265, 31);
-        drawPopupWrappedText(ctx, 154, matModal.message, '#000000');
+        ctx.fillRect(104, 148, 272, 38);
+        const lines = matModal.message
+          .split('\n')
+          .map((l) => l.trim())
+          .filter(Boolean)
+          .slice(0, 2);
+        ctx.save();
+        ctx.fillStyle = '#000000';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'top';
+        if (lines.length === 1) {
+          ctx.font = 'bold 14px "JetBrains Mono", "Fira Code", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace';
+          ctx.fillText(lines[0], 240, 160);
+        } else if (lines.length >= 2) {
+          ctx.font = 'bold 13px "JetBrains Mono", "Fira Code", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace';
+          ctx.fillText(lines[0], 240, 150);
+          ctx.font = 'bold 12px "JetBrains Mono", "Fira Code", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace';
+          ctx.fillText(lines[1], 240, 169);
+        }
+        ctx.restore();
       } else if (matModal.kind === 'error') {
         drawBmp(ctx, '09_P_ERROR.bmp', 90, 70, 300, 180);
         ctx.fillStyle = '#FFCC00';
@@ -2185,7 +2271,8 @@ export const TftScreen: React.FC<TftScreenProps> = ({
     exitYellow,
     calibStep,
     focusResetConfirm,
-    mainHomePopup,
+    mainWarningPopup,
+    framePendingInfo,
     tickNow,
     sdStore,
   ]);
@@ -2297,11 +2384,11 @@ export const TftScreen: React.FC<TftScreenProps> = ({
 
     // MAIN SCREEN
     if (currentScreen === 'main') {
-      if (mainHomePopup) {
+      if (mainWarningPopup !== 'none') {
         if (x >= 180 && x <= 300 && y >= 195 && y <= 242) {
-          setMainHomePopup(false);
+          setMainWarningPopup('none');
         } else if (x >= 90 && x <= 390 && y >= 70 && y <= 250) {
-          setMainHomePopup(false);
+          setMainWarningPopup('none');
         }
         return;
       }
@@ -2329,7 +2416,7 @@ export const TftScreen: React.FC<TftScreenProps> = ({
           const homingAllowed =
             snapshot.controllerFlavor === 'FluidNC' || snapshot.bootCache.param22 === 3;
           if (!homingAllowed) {
-            setMainHomePopup(true);
+            setMainWarningPopup('home');
           } else {
             onPushScreen('home');
           }
@@ -2343,9 +2430,17 @@ export const TftScreen: React.FC<TftScreenProps> = ({
         if (key === 0) grblEngine.sendCommand(snapshot.cabinLight ? 'M65 P0' : 'M64 P0');
         else if (key === 1) onPushScreen('air');
         else if (key === 2) {
+          if (!snapshot.axisSettings.laserMode) {
+            setMainWarningPopup('laserMode');
+            return;
+          }
           setJobStage('browser');
           onPushScreen('job');
         } else if (key === 3) {
+          if (!snapshot.axisSettings.laserMode) {
+            setMainWarningPopup('laserMode');
+            return;
+          }
           setMatModal({ kind: 'none' });
           onPushScreen('materialTest');
         } else if (key === 4) {
@@ -2637,6 +2732,13 @@ export const TftScreen: React.FC<TftScreenProps> = ({
         if (x >= 114 && x <= 233 && y >= 200 && y <= 237) {
           setMatModal({ kind: 'none' });
         } else if (x >= 249 && x <= 369 && y >= 200 && y <= 237) {
+          if (!snapshot.axisSettings.laserMode) {
+            setMatModal({
+              kind: 'warning',
+              message: 'LASER MODE REQUIRED\nSet controller parameter $32=1',
+            });
+            return;
+          }
           const err = validateMaterialTestSettings(
             materialSettings,
             snapshot.wpos.x,
@@ -2670,7 +2772,15 @@ export const TftScreen: React.FC<TftScreenProps> = ({
         return;
       }
 
-      if (matModal.kind === 'info' || matModal.kind === 'warning' || matModal.kind === 'error') {
+      if (matModal.kind === 'info') {
+        if (x >= 90 && x <= 390 && y >= 70 && y <= 250) {
+          setMatModal({ kind: 'none' });
+          grblEngine.resetJobState();
+        }
+        return;
+      }
+
+      if (matModal.kind === 'warning' || matModal.kind === 'error') {
         if (x >= 190 && x <= 290 && y >= 195 && y <= 235) {
           setMatModal({ kind: 'none' });
           grblEngine.resetJobState();
@@ -2712,6 +2822,14 @@ export const TftScreen: React.FC<TftScreenProps> = ({
         frameLines.forEach((line) => {
           if (!line.startsWith(';')) grblEngine.sendCommand(line);
         });
+        if (grblEngine.isBusy()) {
+          setFramePendingInfo(true);
+        } else {
+          setMatModal({
+            kind: 'info',
+            message: 'FRAME COMPLETE\nBoundary trace finished',
+          });
+        }
       } else if (key === 3) {
         if (!snapshot.connected) {
           setMatModal({ kind: 'warning', message: 'CONTROLLER OFFLINE' });
@@ -2725,8 +2843,16 @@ export const TftScreen: React.FC<TftScreenProps> = ({
           setMatModal({ kind: 'warning', message: 'MACHINE IS BUSY' });
           return;
         }
+        if (!snapshot.axisSettings.laserMode) {
+          setMatModal({
+            kind: 'warning',
+            message: 'LASER MODE REQUIRED\nSet controller parameter $32=1',
+          });
+          return;
+        }
         setMatModal({ kind: 'confirm' });
       } else if (key === 4) {
+        setFramePendingInfo(false);
         triggerExitPop();
       }
       return;
@@ -3138,7 +3264,8 @@ export const TftScreen: React.FC<TftScreenProps> = ({
             <button
               type="button"
               onClick={() => {
-                setMainHomePopup(false);
+                setMainWarningPopup('none');
+                setFramePendingInfo(false);
                 grblEngine.sendRealtimeByte(0x18);
                 grblEngine.sendCommand('$X');
                 grblEngine.startBootSequence('Hardware Reset (HW RST)');

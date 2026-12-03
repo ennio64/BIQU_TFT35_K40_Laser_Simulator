@@ -367,12 +367,11 @@ export const ControllerBench: React.FC<ControllerBenchProps> = ({
             (snapshot.bootCache.param22 !== snapshot.axisSettings.homingMask22 ||
               snapshot.bootCache.param44 !== snapshot.axisSettings.homeCycle44 ||
               snapshot.bootCache.param45 !== snapshot.axisSettings.homeCycle45 ||
-              snapshot.bootCache.param46 !== snapshot.axisSettings.homeCycle46 ||
-              snapshot.bootCache.param47 !== snapshot.axisSettings.homeCycle47);
+              snapshot.bootCache.param46 !== snapshot.axisSettings.homeCycle46);
           return (
             <div className="mt-3 rounded-lg border border-slate-800 bg-slate-950/75 p-2.5 text-xs space-y-2">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   <Cpu className="h-3.5 w-3.5 text-cyan-400" />
                   <span className="font-semibold text-slate-200">Controller FW:</span>
                   {(['grblHAL', 'FluidNC'] as const).map((fw) => (
@@ -392,6 +391,48 @@ export const ControllerBench: React.FC<ControllerBenchProps> = ({
                 </div>
                 <span className="text-[11px] text-amber-300/90">
                   Classic Grbl: Not guaranteed
+                </span>
+              </div>
+
+              {/* Common Controller Parameter (shared by both grblHAL & FluidNC) */}
+              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-800/80 pt-2 font-mono text-[11px]">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-slate-300 font-sans font-medium">
+                    Common (grblHAL &amp; FluidNC):
+                  </span>
+                  <span className="text-slate-400">$32 Laser Mode</span>
+                  {([true, false] as const).map((enabled) => (
+                    <button
+                      key={`p32-${enabled ? 1 : 0}`}
+                      type="button"
+                      onClick={() => grblEngine.setLaserMode32(enabled)}
+                      className={`rounded px-2 py-0.5 border cursor-pointer transition-colors ${
+                        snapshot.axisSettings.laserMode === enabled
+                          ? enabled
+                            ? 'border-emerald-500/70 bg-emerald-500/20 text-emerald-200 font-semibold'
+                            : 'border-amber-500/70 bg-amber-500/20 text-amber-200 font-semibold'
+                          : 'border-slate-700 bg-slate-900 text-slate-400 hover:text-slate-200'
+                      }`}
+                      title={
+                        enabled
+                          ? '$32=1: Laser Mode ON (JOB & Material Test entry allowed)'
+                          : '$32=0: Laser Mode OFF (blocks JOB & Material Test entry with LASER MODE REQUIRED popup)'
+                      }
+                    >
+                      $32={enabled ? 1 : 0} ({enabled ? 'ON' : 'OFF'})
+                    </button>
+                  ))}
+                </div>
+                <span
+                  className={
+                    snapshot.axisSettings.laserMode
+                      ? 'text-emerald-400'
+                      : 'text-amber-300 font-semibold'
+                  }
+                >
+                  {snapshot.axisSettings.laserMode
+                    ? 'JOB / MAT. TEST: Allowed'
+                    : 'JOB / MAT. TEST: Blocked ($32 != 1)'}
                 </span>
               </div>
 
@@ -443,7 +484,7 @@ export const ControllerBench: React.FC<ControllerBenchProps> = ({
                     ))}
 
                     <span className="text-slate-500">
-                      $45–47:{snapshot.axisSettings.homeCycle45}/{snapshot.axisSettings.homeCycle46}/{snapshot.axisSettings.homeCycle47}
+                      $45–46:{snapshot.axisSettings.homeCycle45}/{snapshot.axisSettings.homeCycle46}
                     </span>
                   </div>
 
@@ -455,7 +496,7 @@ export const ControllerBench: React.FC<ControllerBenchProps> = ({
                         ? 'border-amber-400/70 bg-amber-500/20 text-amber-200 animate-pulse'
                         : 'border-slate-700 bg-slate-800 text-slate-300 hover:text-white'
                     }`}
-                    title="Re-reads $22 and $44-$47 into TFT boot cache without modifying controller EEPROM"
+                    title="Re-reads $22 and $44-$46 into TFT boot cache without modifying controller EEPROM"
                   >
                     <RotateCcw className="h-3 w-3" />
                     {cacheStale ? 'Reboot TFT (Sync Cache)' : 'Reboot TFT'}
@@ -465,7 +506,7 @@ export const ControllerBench: React.FC<ControllerBenchProps> = ({
                 <div className="border-t border-slate-800/80 pt-1.5 text-[11px] text-slate-400">
                   Auto-detected via <span className="font-mono text-cyan-300">$I</span>: FluidNC boot queries{' '}
                   <span className="font-mono text-cyan-300">$G / $$</span> (skips{' '}
-                  <span className="font-mono">$22, $44–$47</span>) and <span className="font-mono text-cyan-300">HOME XY</span> sends{' '}
+                  <span className="font-mono">$22, $44–$46</span>) and <span className="font-mono text-cyan-300">HOME XY</span> sends{' '}
                   <span className="font-mono text-cyan-300">$HXY</span>.
                 </div>
               )}
@@ -475,7 +516,7 @@ export const ControllerBench: React.FC<ControllerBenchProps> = ({
                   <span>
                     TFT Boot Cache:{' '}
                     {snapshot.bootCache.ready
-                      ? `$22=${snapshot.bootCache.param22} $44=${snapshot.bootCache.param44} $45=${snapshot.bootCache.param45} $46=${snapshot.bootCache.param46} $47=${snapshot.bootCache.param47}`
+                      ? `$22=${snapshot.bootCache.param22} $44=${snapshot.bootCache.param44} $45=${snapshot.bootCache.param45} $46=${snapshot.bootCache.param46}`
                       : `Reading (${snapshot.bootCache.readCount}/${snapshot.bootCache.totalSteps})...`}
                   </span>
                   <span>Auto-detected via $I · No auto-write</span>
@@ -530,7 +571,7 @@ export const ControllerBench: React.FC<ControllerBenchProps> = ({
             type="text"
             value={cmdInput}
             onChange={(e) => setCmdInput(e.target.value)}
-            placeholder="Send GRBL command (e.g. $H, $G, G0 X50 Y50, M3 S100)"
+            placeholder="Send GRBL command (e.g. $H, $G, $32=1, $32=0, M3 S100)"
             className="flex-1 rounded-md border border-slate-700 bg-slate-950 px-3 py-1.5 font-mono text-xs text-slate-100 placeholder-slate-500 focus:border-cyan-500 focus:outline-none"
           />
           <button

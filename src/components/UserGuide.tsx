@@ -98,8 +98,8 @@ const SEARCH_INDEX: SearchItem[] = [
     chapter: 'motion',
     chapterLabel: 'Ch 02 · Motion',
     title: 'Homing Screen ($HX, $HY, $H / $HXY, $HZ)',
-    keywords: 'home zero x y z xy $h $22 $44 $45 $46 $47 grblhal fluidnc limit switch popup',
-    summary: 'Boot caches $22 and $44-$47; $22=3 unlocks HOMING, $44=3 shows HOME XY ($H on grblHAL, $HXY on FluidNC).',
+    keywords: 'home zero x y z xy $h $22 $44 $45 $46 grblhal fluidnc limit switch popup',
+    summary: 'Boot caches $22 and $44-$46; $22=3 unlocks HOMING, $44=3 shows HOME XY ($H on grblHAL, $HXY on FluidNC).',
     screen: 'home',
   },
   {
@@ -558,12 +558,12 @@ export const UserGuide: React.FC<UserGuideProps> = ({
                   <span>1. Home ($H)</span>
                 </div>
                 <p className="text-slate-400 leading-relaxed">
-                  At boot, the TFT probes <code className="text-cyan-300">$I</code> to auto-detect the controller firmware: on <strong className="text-slate-200">grblHAL</strong> it waits to read and cache <code className="text-slate-200">$22</code> and <code className="text-slate-200">$44–$47</code> (never auto-modifying EEPROM), while on <strong className="text-slate-200">FluidNC</strong> it queries <code className="text-slate-200">$G / $$</code> and uses <code className="text-cyan-300">$HXY</code>.
+                  At boot, the TFT probes <code className="text-cyan-300">$I</code> to auto-detect the controller firmware: on <strong className="text-slate-200">grblHAL</strong> it waits to read and cache <code className="text-slate-200">$22</code> and <code className="text-slate-200">$44–$46</code> (never auto-modifying EEPROM), while on <strong className="text-slate-200">FluidNC</strong> it queries <code className="text-slate-200">$G / $$</code> and uses <code className="text-cyan-300">$HXY</code>.
                 </p>
                 <ul className="space-y-1 font-mono text-[11px] text-slate-300 pt-1">
                   <li>Zero X / Y / Z → <code className="text-cyan-300">$HX</code>, <code className="text-cyan-300">$HY</code>, <code className="text-cyan-300">$HZ</code></li>
                   <li>Zero XY → <code className="text-cyan-300">$H</code> (grblHAL) / <code className="text-cyan-300">$HXY</code> (FluidNC)</li>
-                  <li>grblHAL <code className="text-amber-300">$22 != 3</code> → popup on MAIN, locks HOMING</li>
+                  <li>grblHAL <code className="text-amber-300">$22 != 3</code> → popup <span className="text-amber-200">&ldquo;CHECK CONTROLLER / Single axis homing not configured&rdquo;</span>, locks HOMING</li>
                   <li>grblHAL <code className="text-amber-300">$44 != 3</code> → hides only HOME XY</li>
                 </ul>
               </div>
@@ -881,21 +881,21 @@ export const UserGuide: React.FC<UserGuideProps> = ({
                     </dd>
                   </div>
                   <div>
-                    <dt className="font-semibold text-white">CUT vs ENGRAVE Mode</dt>
+                    <dt className="font-semibold text-white">CUT vs ENGRAVE Mode (M3 / M4)</dt>
                     <dd className="text-slate-400">
-                      CUT draws perimeter squares per cell; ENGRAVE adds dense horizontal hatch infill and automatically loads your saved engrave defaults.
+                      CUT squares and the outer perimeter cut use <code className="font-mono text-cyan-300">M3</code>; ENGRAVE hatch fills and axis labels use dynamic <code className="font-mono text-amber-300">M4</code> power and automatically load your saved engrave defaults.
                     </dd>
                   </div>
                   <div>
                     <dt className="font-semibold text-white">FRAME Dry-Run</dt>
                     <dd className="text-slate-400">
-                      Traces the outer <span className="font-mono text-slate-200">{materialSettings.widthMm.toFixed(0)}×{materialSettings.heightMm.toFixed(0)} mm</span> footprint at safe low power (<code className="font-mono text-slate-200">M5</code>) before firing.
+                      Traces the outer <span className="font-mono text-slate-200">{materialSettings.widthMm.toFixed(0)}×{materialSettings.heightMm.toFixed(0)} mm</span> footprint at safe low power (<code className="font-mono text-slate-200">M5</code>) before firing and automatically opens the blue <span className="text-sky-300 font-medium">INFO</span> completion popup once the contour finishes.
                     </dd>
                   </div>
                   <div>
-                    <dt className="font-semibold text-white">START JOB → Confirm → Live Monitor</dt>
+                    <dt className="font-semibold text-white">MAIN Entry &amp; START JOB ($32=1 Required)</dt>
                     <dd className="text-slate-400">
-                      Pre-builds the complete G-code file (optionally saving it to <code className="font-mono text-cyan-300">SD:/TESTMAT/</code>), displays an estimated runtime modal, and switches to the live 7-segment Progress Monitor with <span className="text-rose-300 font-medium">ABORT JOB</span>.
+                      Requires Laser Mode <code className="font-mono text-cyan-300">$32=1</code>: if <code className="font-mono text-amber-300">$32 != 1</code>, opening <span className="text-amber-300 font-medium">JOB</span> or <span className="text-amber-300 font-medium">MATERIAL TEST</span> from <span className="text-slate-200">MAIN</span> (and starting a job) is blocked with the <code className="font-mono text-amber-200">LASER MODE REQUIRED / Set controller parameter $32=1</code> warning popup. When <code className="font-mono text-cyan-300">$32=1</code>, <span className="text-emerald-300 font-medium">START JOB</span> pre-builds the G-code file, confirms duration, and runs the 7-segment Progress Monitor with <span className="text-rose-300 font-medium">ABORT JOB</span>.
                     </dd>
                   </div>
                 </dl>
@@ -1016,14 +1016,15 @@ export const UserGuide: React.FC<UserGuideProps> = ({
                     </thead>
                     <tbody className="divide-y divide-slate-800/80 text-slate-300">
                       {[
-                        ['$22, $44-$47', 'Read & cached at boot (grblHAL); never auto-modified'],
+                        ['$22, $44-$46', 'Read & cached at boot (grblHAL); never auto-modified'],
+                        ['$32=1 / $32=0', 'Laser Mode ($32=1 checked on MAIN before JOB / Material Test & START JOB)'],
                         ['$H / $HXY', 'HOME XY: $H on grblHAL ($44=3), $HXY on FluidNC'],
                         ['$HX / $HY / $HZ', 'Run individual X, Y, or Z homing cycle'],
                         ['$X', 'Unlock Alarm state without re-homing'],
                         ['$J=G91 X10 F1200', 'Jog relative distance (0x85 cancels)'],
                         ['G92 X0 Y0', 'Zero Work Coordinates (updates WCO)'],
                         ['G21 G53 G1 Z-18 F300', 'Absolute machine Z move for lens focus'],
-                        ['M3 S100 / M5', 'Arm laser PWM (0–1000) / Disable laser'],
+                        ['M3 / M4 S100 / M5', 'M3 Cut & Perimeter · M4 Engrave & Labels · M5 Off'],
                         ['M7 / M8 / M9', 'Air Assist ON / Exhaust ON / Both OFF'],
                         ['? / ! / ~', 'Status Query / Feed Hold / Cycle Start'],
                       ].map(([cmd, desc]) => (
