@@ -1,8 +1,9 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { BookOpen, Monitor } from 'lucide-react';
+import { BookOpen, Download, Monitor } from 'lucide-react';
 import { ControllerBench } from './components/ControllerBench';
 import { TftScreen } from './components/TftScreen';
 import { UserGuide } from './components/UserGuide';
+import { AssetDownloadModal } from './components/AssetDownloadModal';
 import { grblEngine } from './firmware/grblEngine';
 import {
   createMaterialTestSettingsFromDefaults,
@@ -66,6 +67,7 @@ export function App() {
   const [screenStack, setScreenStack] = useState<ScreenId[]>(['main']);
   const [main2Active, setMain2Active] = useState<boolean>(false);
   const [navigationSignal, setNavigationSignal] = useState<number>(0);
+  const [isAssetModalOpen, setIsAssetModalOpen] = useState<boolean>(false);
 
   const [focusData, setFocusData] = useState<FocusData>(() =>
     loadJson(STORAGE_KEYS.focus, DEFAULT_FOCUS_DATA)
@@ -185,6 +187,14 @@ export function App() {
             >
               <BookOpen className="h-3.5 w-3.5" />
               <span>User Guide (EN)</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setIsAssetModalOpen(true)}
+              className="inline-flex items-center gap-1.5 rounded border border-cyan-500/40 bg-cyan-500/10 px-3 py-1 text-xs font-semibold text-cyan-300 hover:bg-cyan-500/20 transition-colors cursor-pointer"
+            >
+              <Download className="h-3.5 w-3.5" />
+              <span>Galleria BMP (Download)</span>
             </button>
           </nav>
 
@@ -310,6 +320,8 @@ export function App() {
         <span className="mx-2 text-slate-700" aria-hidden="true">·</span>
         <span className="font-semibold text-slate-300 tracking-wide">Credits: ENNIO SESANA 2026</span>
       </footer>
+
+      <AssetDownloadModal isOpen={isAssetModalOpen} onClose={() => setIsAssetModalOpen(false)} />
     </div>
   );
 }
