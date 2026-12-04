@@ -516,8 +516,40 @@ export const TftScreen: React.FC<TftScreenProps> = ({
       drawSegmentTextCentered(ctx, 55, rowY[2], 102, 15, formatCoord10(vec.z), 14, SEGMENT_CYAN, true, false);
     };
 
-    const drawExitBtn = (x = 359, y = 247) => {
-      drawBmp(ctx, exitYellow ? '02_B_ExitYellow.bmp' : '02_B_ExitBlue.bmp', x, y, 115, 38);
+    const fillRoundRect = (
+      rx: number,
+      ry: number,
+      rw: number,
+      rh: number,
+      rr: number,
+      fill: string,
+      stroke?: string,
+      lineWidth = 1
+    ) => {
+      ctx.save();
+      ctx.beginPath();
+      ctx.roundRect(rx, ry, rw, rh, rr);
+      ctx.fillStyle = fill;
+      ctx.fill();
+      if (stroke) {
+        ctx.strokeStyle = stroke;
+        ctx.lineWidth = lineWidth;
+        ctx.stroke();
+      }
+      ctx.restore();
+    };
+
+    const drawExitBtn = (x = 359, y = 247, disabled = false) => {
+      if (disabled) {
+        if (!drawBmp(ctx, '02_B_ExitDis.bmp', x, y, 115, 38)) {
+          ctx.save();
+          fillRoundRect(x, y, 115, 38, 6, '#1A212B', '#3B485C', 1.5);
+          drawFirmwareText(ctx, x + 42, y + 13, 'EXIT', '#7C93AA', 13);
+          ctx.restore();
+        }
+      } else {
+        drawBmp(ctx, exitYellow ? '02_B_ExitYellow.bmp' : '02_B_ExitBlue.bmp', x, y, 115, 38);
+      }
     };
 
     const canGoToFocus = () =>
@@ -1167,12 +1199,17 @@ export const TftScreen: React.FC<TftScreenProps> = ({
         y: number,
         label: string,
         palette: { top: string; mid: string; bot: string; edge: string },
-        kind: 'frame' | 'framing' | 'start' | 'cut' | 'engrave'
+        kind: 'frame' | 'framing' | 'start' | 'cut' | 'engrave',
+        disabled = false
       ) => {
         const x = 359;
         const w = 115;
         const h = 34;
         const r = 6;
+        const activePalette = disabled
+          ? { top: '#262D38', mid: '#1A212B', bot: '#11161D', edge: '#3B485C' }
+          : palette;
+        const textColor = disabled ? '#7C93AA' : '#FFFFFF';
         ctx.save();
         ctx.beginPath();
         ctx.moveTo(x + r, y);
@@ -1187,9 +1224,9 @@ export const TftScreen: React.FC<TftScreenProps> = ({
         ctx.closePath();
 
         const grad = ctx.createLinearGradient(x, y, x, y + h);
-        grad.addColorStop(0, palette.top);
-        grad.addColorStop(0.5, palette.mid);
-        grad.addColorStop(1, palette.bot);
+        grad.addColorStop(0, activePalette.top);
+        grad.addColorStop(0.5, activePalette.mid);
+        grad.addColorStop(1, activePalette.bot);
         ctx.fillStyle = grad;
         ctx.fill();
 
@@ -1197,7 +1234,7 @@ export const TftScreen: React.FC<TftScreenProps> = ({
         ctx.fillStyle = 'rgba(255, 255, 255, 0.13)';
         ctx.fillRect(x + 3, y + 2, w - 6, 12);
 
-        ctx.strokeStyle = palette.edge;
+        ctx.strokeStyle = activePalette.edge;
         ctx.lineWidth = 1.5;
         ctx.stroke();
 
@@ -1207,7 +1244,7 @@ export const TftScreen: React.FC<TftScreenProps> = ({
           const iy = cy - 7.5;
           const s = 15;
           const arm = 4.5;
-          ctx.strokeStyle = kind === 'framing' ? '#F3E8FF' : '#FFC233';
+          ctx.strokeStyle = disabled ? '#7C93AA' : kind === 'framing' ? '#F3E8FF' : '#FFC233';
           ctx.lineWidth = 2.1;
           ctx.beginPath();
           ctx.moveTo(ix, iy + arm); ctx.lineTo(ix, iy); ctx.lineTo(ix + arm, iy);
@@ -1220,21 +1257,21 @@ export const TftScreen: React.FC<TftScreenProps> = ({
             kind === 'framing' ? x + 31 : x + 46,
             y + 11,
             label,
-            '#FFFFFF',
+            textColor,
             kind === 'framing' ? 11 : 13
           );
         } else if (kind === 'start') {
-          ctx.fillStyle = '#2CFF5A';
+          ctx.fillStyle = disabled ? '#7C93AA' : '#2CFF5A';
           ctx.beginPath();
           ctx.moveTo(x + 12, cy - 7);
           ctx.lineTo(x + 24, cy);
           ctx.lineTo(x + 12, cy + 7);
           ctx.closePath();
           ctx.fill();
-          drawFirmwareText(ctx, x + 31, y + 10, label, '#FFFFFF', 12);
+          drawFirmwareText(ctx, x + 31, y + 10, label, textColor, 12);
         } else if (kind === 'cut') {
           // Scissors icon
-          ctx.strokeStyle = '#FFFFFF';
+          ctx.strokeStyle = textColor;
           ctx.lineWidth = 1.5;
           ctx.beginPath();
           ctx.arc(x + 14, cy - 4.5, 2.8, 0, Math.PI * 2);
@@ -1248,11 +1285,11 @@ export const TftScreen: React.FC<TftScreenProps> = ({
           ctx.moveTo(x + 16.5, cy + 3.2);
           ctx.lineTo(x + 29, cy - 5.5);
           ctx.stroke();
-          drawFirmwareText(ctx, x + 52, y + 10, label, '#FFFFFF', 13);
+          drawFirmwareText(ctx, x + 52, y + 10, label, textColor, 13);
         } else {
           // Engrave crosshair icon
           const cxIcon = x + 20;
-          ctx.strokeStyle = '#FFFFFF';
+          ctx.strokeStyle = textColor;
           ctx.lineWidth = 1.5;
           ctx.beginPath();
           ctx.arc(cxIcon, cy, 6, 0, Math.PI * 2);
@@ -1263,7 +1300,7 @@ export const TftScreen: React.FC<TftScreenProps> = ({
           ctx.moveTo(cxIcon, cy - 9);
           ctx.lineTo(cxIcon, cy + 9);
           ctx.stroke();
-          drawFirmwareText(ctx, x + 40, y + 10, label, '#FFFFFF', 12);
+          drawFirmwareText(ctx, x + 40, y + 10, label, textColor, 12);
         }
         ctx.restore();
       };
@@ -1289,7 +1326,8 @@ export const TftScreen: React.FC<TftScreenProps> = ({
         128,
         'START JOB',
         { top: '#128E30', mid: '#095A1B', bot: '#032B0C', edge: '#18EB44' },
-        'start'
+        'start',
+        framePendingInfo
       );
       drawMatSlimBtn(
         180,
@@ -1297,9 +1335,10 @@ export const TftScreen: React.FC<TftScreenProps> = ({
         materialSettings.engraveMode
           ? { top: '#786100', mid: '#403300', bot: '#1B1500', edge: '#D4B414' }
           : { top: '#A3161D', mid: '#5A080C', bot: '#260305', edge: '#E8353E' },
-        materialSettings.engraveMode ? 'engrave' : 'cut'
+        materialSettings.engraveMode ? 'engrave' : 'cut',
+        framePendingInfo
       );
-      drawExitBtn(359, 251);
+      drawExitBtn(359, 251, framePendingInfo);
 
       // Modal overlays
       if (matModal.kind === 'confirm') {
@@ -1909,8 +1948,9 @@ export const TftScreen: React.FC<TftScreenProps> = ({
             'none'
           );
         }
-        if (!drawBmp(ctx, '10_B_PreviewBack.bmp', 321, 256, 70, 31)) {
-          drawBevelBtn(321, 256, 390, 286, 'BACK', 'blue', 'back');
+        const backBmp = jobPreviewFraming ? '10_B_PreviewBackDis.bmp' : '10_B_PreviewBack.bmp';
+        if (!drawBmp(ctx, backBmp, 321, 256, 70, 31)) {
+          drawBevelBtn(321, 256, 390, 286, 'BACK', jobPreviewFraming ? 'disabled' : 'blue', 'back');
         }
         const startBmp = canStart ? '10_B_PreviewStart.bmp' : '10_B_PreviewStartDis.bmp';
         if (!drawBmp(ctx, startBmp, 397, 256, 78, 31)) {
@@ -3086,6 +3126,7 @@ export const TftScreen: React.FC<TftScreenProps> = ({
           });
         }
       } else if (key === 3) {
+        if (framePendingInfo) return;
         if (!snapshot.connected) {
           setMatModal({ kind: 'warning', message: 'CONTROLLER OFFLINE' });
           return;
@@ -3107,6 +3148,7 @@ export const TftScreen: React.FC<TftScreenProps> = ({
         }
         setMatModal({ kind: 'confirm' });
       } else if (key === 4) {
+        if (framePendingInfo) return;
         setFramePendingInfo(false);
         triggerExitPop();
       }
@@ -3372,12 +3414,9 @@ export const TftScreen: React.FC<TftScreenProps> = ({
             }
           }
         } else if (x >= 321 && x <= 390 && y >= 256 && y <= 286) {
-          if (jobPreviewFraming) {
-            grblEngine.abortJob();
-            grblEngine.resetJobState();
-            setJobPreviewFraming(false);
+          if (!jobPreviewFraming) {
+            setJobStage('browser');
           }
-          setJobStage('browser');
         } else if (x >= 397 && x <= 474 && y >= 256 && y <= 286) {
           if (jobAnalyzed && snapshot.connected && snapshot.state === 'Idle' && !jobPreviewFraming) {
             setJobStage('confirm');
