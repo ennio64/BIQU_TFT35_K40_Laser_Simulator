@@ -78,7 +78,9 @@ export class GrblEngine {
     homeCycle46: 0,
   };
 
+  private bootSeqCounter = 0;
   private bootCache: BootParamCache = {
+    bootSeqId: 0,
     booting: true,
     ready: false,
     phase: 'probing',
@@ -217,8 +219,10 @@ export class GrblEngine {
 
   startBootSequence(reason = 'TFT Boot'): void {
     this.clearBootTimers();
+    this.bootSeqCounter += 1;
     const expectedTotal = this.controllerFlavor === 'grblHAL' ? 13 : 9;
     this.bootCache = {
+      bootSeqId: this.bootSeqCounter,
       booting: true,
       ready: false,
       phase: 'probing',

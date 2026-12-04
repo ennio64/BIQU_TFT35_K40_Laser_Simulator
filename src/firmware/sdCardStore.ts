@@ -698,6 +698,10 @@ export interface AnalyzedGcode {
   maxX: number;
   minY: number;
   maxY: number;
+  cutMinX: number;
+  cutMaxX: number;
+  cutMinY: number;
+  cutMaxY: number;
   previewPoints: Array<{ x: number; y: number }>;
   previewSegments: PreviewSegment[];
   lines: string[];
@@ -737,6 +741,16 @@ export function analyzeGcodeFile(content: string): AnalyzedGcode | null {
   let maxX = 0;
   let minY = 0;
   let maxY = 0;
+  let laserCutBoundsSet = false;
+  let laserCutMinX = 0;
+  let laserCutMaxX = 0;
+  let laserCutMinY = 0;
+  let laserCutMaxY = 0;
+  let motionCutBoundsSet = false;
+  let motionCutMinX = 0;
+  let motionCutMaxX = 0;
+  let motionCutMinY = 0;
+  let motionCutMaxY = 0;
   let motionCount = 0;
   let hasLaserCommands = false;
   const allSegments: Array<{
@@ -818,6 +832,28 @@ export function analyzeGcodeFile(content: string): AnalyzedGcode | null {
           minY = Math.min(minY, y, targetY);
           maxY = Math.max(maxY, y, targetY);
           const laserOn = spindleEnabled && (spindleS === null || spindleS > 0);
+          if (motionMode >= 1) {
+            if (!motionCutBoundsSet) {
+              motionCutMinX = motionCutMaxX = x;
+              motionCutMinY = motionCutMaxY = y;
+              motionCutBoundsSet = true;
+            }
+            motionCutMinX = Math.min(motionCutMinX, x, targetX);
+            motionCutMaxX = Math.max(motionCutMaxX, x, targetX);
+            motionCutMinY = Math.min(motionCutMinY, y, targetY);
+            motionCutMaxY = Math.max(motionCutMaxY, y, targetY);
+            if (laserOn) {
+              if (!laserCutBoundsSet) {
+                laserCutMinX = laserCutMaxX = x;
+                laserCutMinY = laserCutMaxY = y;
+                laserCutBoundsSet = true;
+              }
+              laserCutMinX = Math.min(laserCutMinX, x, targetX);
+              laserCutMaxX = Math.max(laserCutMaxX, x, targetX);
+              laserCutMinY = Math.min(laserCutMinY, y, targetY);
+              laserCutMaxY = Math.max(laserCutMaxY, y, targetY);
+            }
+          }
           allSegments.push({ px: x, py: y, x: targetX, y: targetY, motionMode, laserOn });
           motionCount++;
         }
@@ -858,6 +894,11 @@ export function analyzeGcodeFile(content: string): AnalyzedGcode | null {
     }
   }
 
+  const cutMinX = laserCutBoundsSet ? laserCutMinX : (motionCutBoundsSet ? motionCutMinX : minX);
+  const cutMaxX = laserCutBoundsSet ? laserCutMaxX : (motionCutBoundsSet ? motionCutMaxX : maxX);
+  const cutMinY = laserCutBoundsSet ? laserCutMinY : (motionCutBoundsSet ? motionCutMinY : minY);
+  const cutMaxY = laserCutBoundsSet ? laserCutMaxY : (motionCutBoundsSet ? motionCutMaxY : maxY);
+
   return {
     totalLines: lines.length,
     motionCount,
@@ -866,6 +907,10 @@ export function analyzeGcodeFile(content: string): AnalyzedGcode | null {
     maxX,
     minY,
     maxY,
+    cutMinX,
+    cutMaxX,
+    cutMinY,
+    cutMaxY,
     previewPoints,
     previewSegments,
     lines,

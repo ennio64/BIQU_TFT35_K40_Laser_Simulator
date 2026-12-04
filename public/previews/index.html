@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="it">
+<head>
+  <meta charset="utf-8" />
+  <title>K40 TFT35 · Anteprime Schermate Startup</title>
+  <style>
+    body { margin: 0; padding: 24px; background: #0b0f16; color: #e2e8f0; font-family: system-ui, -apple-system, sans-serif; }
+    h1 { font-size: 18px; margin: 0 0 18px; color: #38bdf8; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(480px, 1fr)); gap: 20px; max-width: 1020px; }
+    .card { background: #131a24; border: 1px solid #243044; border-radius: 10px; padding: 12px; }
+    .card h2 { font-size: 14px; margin: 0 0 10px; color: #f8fafc; }
+    .card img { width: 480px; max-width: 100%; height: auto; image-rendering: pixelated; border-radius: 6px; border: 1px solid #334155; display: block; }
+  </style>
+</head>
+<body>
+  <h1>Anteprime Schermate Startup TFT35 (480×320 · con loghi ufficiali)</h1>
+  <div class="grid">
+    <div class="card">
+      <h2>1. Riconoscimento in corso (PROBING)</h2>
+      <img src="1_probing.png" alt="Probing" />
+    </div>
+    <div class="card">
+      <h2>2. Controller identificato · grblHAL</h2>
+      <img src="2_grblhal.png" alt="grblHAL" />
+    </div>
+    <div class="card">
+      <h2>3. Controller identificato · FluidNC</h2>
+      <img src="3_fluidnc.png" alt="FluidNC" />
+    </div>
+    <div class="card">
+      <h2>4. Errore connessione / Configurazione mancante (FAILED)</h2>
+      <img src="4_failed.png" alt="Failed" />
+    </div>
+    <div class="card">
+      <h2>5. Avviso parametri (WARNING)</h2>
+      <img src="5_warning.png" alt="Warning" />
+    </div>
+  </div>
+</body>
+</html>

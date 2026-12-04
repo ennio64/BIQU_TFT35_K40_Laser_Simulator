@@ -45,6 +45,7 @@ export type ControllerFlavor = 'grblHAL' | 'FluidNC';
 export type BootPhase = 'probing' | 'query_grblhal' | 'query_fluidnc' | 'ready';
 
 export interface BootParamCache {
+  bootSeqId: number;
   booting: boolean;
   ready: boolean;
   phase: BootPhase;

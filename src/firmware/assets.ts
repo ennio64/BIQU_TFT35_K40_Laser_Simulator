@@ -18,6 +18,8 @@ const ASSET_NAMES = [
   '00_B_TestLaser.bmp',
   '00_B_TestMat.bmp',
   '00_B_UNLOCK_GREEN.bmp',
+  '00_I_LogoFluidNC.bmp',
+  '00_I_LogoGrblHAL.bmp',
   '00_I_MPos.bmp',
   '00_I_StatAlarm.bmp',
   '00_I_StatCheck.bmp',
@@ -165,12 +167,15 @@ const ASSET_NAMES = [
   '09_B_Cut.bmp',
   '09_B_Engrave.bmp',
   '09_B_Frame.bmp',
+  '09_B_Framing.bmp',
   '09_B_Matrix_3x3.bmp',
   '09_B_Matrix_3x3_Sel.bmp',
   '09_B_Matrix_5x5.bmp',
   '09_B_Matrix_5x5_Sel.bmp',
   '09_B_Matrix_7x7.bmp',
   '09_B_Matrix_7x7_Sel.bmp',
+  '09_B_MonitorCycleStart.bmp',
+  '09_B_MonitorHold.bmp',
   '09_B_StartJob.bmp',
   '09_I_Power.bmp',
   '09_I_Speed.bmp',
@@ -183,32 +188,50 @@ const ASSET_NAMES = [
   '09_P_TestMatParam.bmp',
   '09_P_WARNING.bmp',
   '09_T_Title.bmp',
+  '10_B_Abort.bmp',
+  '10_B_Pause.bmp',
+  '10_B_PreviewBack.bmp',
+  '10_B_PreviewFrame.bmp',
+  '10_B_PreviewFraming.bmp',
+  '10_B_PreviewStart.bmp',
+  '10_B_PreviewStartDis.bmp',
+  '10_B_Resume.bmp',
   'K40Logo.bmp',
 ] as const;
 
 export type BmpAssetName = (typeof ASSET_NAMES)[number];
 
 const imageCache = new Map<string, HTMLImageElement>();
+const inflightLoads = new Map<string, Promise<void>>();
 let preloadPromise: Promise<void> | null = null;
+
+export function preloadBmpAsset(name: string): Promise<void> {
+  const cached = imageCache.get(name);
+  if (cached && cached.complete && cached.naturalWidth > 0) {
+    return Promise.resolve();
+  }
+  const inflight = inflightLoads.get(name);
+  if (inflight) return inflight;
+  const p = new Promise<void>((resolve) => {
+    const img = new Image();
+    img.onload = () => {
+      imageCache.set(name, img);
+      resolve();
+    };
+    img.onerror = () => {
+      resolve();
+    };
+    img.src = `/bmp/${name}`;
+  });
+  inflightLoads.set(name, p);
+  return p;
+}
 
 export function preloadAllBmpAssets(): Promise<void> {
   if (preloadPromise) return preloadPromise;
-  preloadPromise = Promise.all(
-    ASSET_NAMES.map(
-      (name) =>
-        new Promise<void>((resolve) => {
-          const img = new Image();
-          img.onload = () => {
-            imageCache.set(name, img);
-            resolve();
-          };
-          img.onerror = () => {
-            resolve();
-          };
-          img.src = `/bmp/${name}`;
-        })
-    )
-  ).then(() => undefined);
+  preloadPromise = Promise.all(ASSET_NAMES.map((name) => preloadBmpAsset(name))).then(
+    () => undefined
+  );
   return preloadPromise;
 }
 
