@@ -2381,8 +2381,8 @@ export const TftScreen: React.FC<TftScreenProps> = ({
       const c22 = snapshot.bootCache.param22 ?? snapshot.axisSettings.homingMask22;
       const c44 = snapshot.bootCache.param44 ?? snapshot.axisSettings.homeCycle44;
       drawFirmwareText(ctx, 16, 52, 'FIRMWARE & MACHINE INFO', '#00E5FF', 17);
-      drawFirmwareText(ctx, 16, 80, 'Board: BTT TFT35 V1.2 (STM32F103)', '#FFFFFF', 14);
-      drawFirmwareText(ctx, 16, 102, 'FW: K40 Simulator (Web Canvas)', '#CBD5E1', 14);
+      drawFirmwareText(ctx, 16, 80, 'Boards: BIQU TFT35 v1.2 / MKS TFT35 v1.0', '#FFFFFF', 13);
+      drawFirmwareText(ctx, 16, 102, 'Repo: github.com/ennio64/K40_Laser_Simulator', '#38BDF8', 13);
       drawFirmwareText(ctx, 16, 124, `Bed: X=${Math.round(snapshot.axisSettings.maxTravelX)} Y=${Math.round(snapshot.axisSettings.maxTravelY)} Z=${Math.round(snapshot.axisSettings.maxTravelZ)} mm`, '#CBD5E1', 14);
       drawFirmwareText(ctx, 16, 146, `Feed: X=${Math.round(snapshot.axisSettings.maxFeedX)} Y=${Math.round(snapshot.axisSettings.maxFeedY)} Z=${Math.round(snapshot.axisSettings.maxFeedZ)} mm/min`, '#CBD5E1', 14);
       drawFirmwareText(ctx, 16, 168, `Laser Max S:${Math.round(snapshot.axisSettings.laserMaxS)} ($32=${snapshot.axisSettings.laserMode ? 1 : 0})`, '#CBD5E1', 14);
@@ -3573,7 +3573,7 @@ export const TftScreen: React.FC<TftScreenProps> = ({
         <div className="mb-2 flex items-center justify-between px-2 text-[11px] font-mono tracking-wider text-slate-400">
           <span className="flex items-center gap-2">
             <span className="h-2 w-2 rounded-full bg-cyan-400 shadow-[0_0_8px_#22d3ee]" />
-            BIGTREETECH TFT35 V1.2 · K40 LASER HMI (480×320)
+            K40 LASER HMI (480×320)
           </span>
           <button
             type="button"

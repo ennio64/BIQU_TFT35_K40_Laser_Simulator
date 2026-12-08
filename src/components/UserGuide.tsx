@@ -292,10 +292,22 @@ export const UserGuide: React.FC<UserGuideProps> = ({
               <span>Interactive Operator Manual · English</span>
             </div>
             <h2 className="mt-1 text-xl sm:text-2xl font-bold tracking-tight text-white">
-              BIQU TFT35 V1.2 · K40 Laser Firmware Guide
+              K40 Laser Firmware Guide
             </h2>
             <p className="mt-1 text-sm text-slate-400 max-w-2xl">
               Explore every touchscreen menu, laser safety interlock, lens focus workflow, and controller command. Compatible with <strong className="text-slate-200">grblHAL</strong> and <strong className="text-slate-200">FluidNC</strong> (operation with <span className="text-amber-300 font-medium">classic Grbl is not guaranteed</span>).
+            </p>
+            <p className="mt-1.5 text-xs text-slate-300">
+              Firmware available for <strong className="text-white">BIQU TFT35 v1.2</strong> &amp;{' '}
+              <strong className="text-white">MKS TFT35 v1.0</strong> — downloadable at{' '}
+              <a
+                href="https://github.com/ennio64/K40_Laser_Simulator"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-cyan-400 hover:text-cyan-300 underline underline-offset-2"
+              >
+                https://github.com/ennio64/K40_Laser_Simulator
+              </a>
             </p>
             <div className="mt-2 inline-flex flex-wrap items-center gap-2 rounded-md border border-amber-500/30 bg-amber-500/10 px-2.5 py-1 text-[11px] text-amber-200">
               <span className="font-semibold text-emerald-300">Supported: grblHAL &amp; FluidNC</span>
@@ -1045,7 +1057,7 @@ export const UserGuide: React.FC<UserGuideProps> = ({
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-2 px-1 text-xs text-slate-500">
-        <span>BIGTREETECH TFT35 V1.2 · K40 Laser Firmware Documentation</span>
+        <span>K40 Laser Firmware Documentation</span>
         <span className="font-semibold text-slate-300">Credits: ENNIO SESANA 2026</span>
       </div>
     </section>

@@ -160,7 +160,7 @@ export function App() {
       <header className="border-b border-slate-800/80 bg-slate-900/80 backdrop-blur">
         <div className="mx-auto flex max-w-7xl items-center justify-between gap-8 px-4 py-3 sm:px-6">
           <span className="text-base sm:text-lg font-bold tracking-tight text-white whitespace-nowrap shrink-0">
-            BIQU TFT35 V1.2 · K40 Laser
+            K40 Laser Simulator
           </span>
 
           <nav className="flex items-center gap-6 text-sm font-medium whitespace-nowrap shrink-0">
@@ -240,6 +240,18 @@ export function App() {
               <span className="text-slate-200">MAIN 1</span> (Home, Jog, Origin, Light, Focus, Test Laser) and{' '}
               <span className="text-slate-200">MAIN 2</span> (Light, Air/Exhaust, Job, Material Test, Hold, Lock/Unlock).
             </p>
+            <p className="mt-1.5 text-center text-xs text-slate-400 max-w-xl">
+              Firmware available for <span className="text-slate-200 font-medium">BIQU TFT35 v1.2</span> &amp;{' '}
+              <span className="text-slate-200 font-medium">MKS TFT35 v1.0</span> · Download:{' '}
+              <a
+                href="https://github.com/ennio64/K40_Laser_Simulator"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-cyan-400 hover:text-cyan-300 underline underline-offset-2"
+              >
+                github.com/ennio64/K40_Laser_Simulator
+              </a>
+            </p>
           </div>
 
           <ControllerBench
@@ -316,7 +328,20 @@ export function App() {
       )}
 
       <footer className="border-t border-slate-800/80 bg-slate-950/80 py-4 text-center text-xs text-slate-500">
-        <span>BIQU TFT35 V1.2 · K40 Laser Controller Simulator</span>
+        <span>K40 Laser Controller Simulator</span>
+        <span className="mx-2 text-slate-700" aria-hidden="true">·</span>
+        <span>
+          Firmware for <strong className="text-slate-300 font-medium">BIQU TFT35 v1.2</strong> &amp;{' '}
+          <strong className="text-slate-300 font-medium">MKS TFT35 v1.0</strong>:{' '}
+          <a
+            href="https://github.com/ennio64/K40_Laser_Simulator"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="text-cyan-400 hover:text-cyan-300 underline underline-offset-2"
+          >
+            github.com/ennio64/K40_Laser_Simulator
+          </a>
+        </span>
         <span className="mx-2 text-slate-700" aria-hidden="true">·</span>
         <span className="font-semibold text-slate-300 tracking-wide">Credits: ENNIO SESANA 2026</span>
       </footer>
